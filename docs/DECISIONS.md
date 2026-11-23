@@ -9004,3 +9004,16 @@ brief JSON saved at 20:24, as a new row.
 **Tested:** `saveGuard.test.ts` (a fake database: saves at the loaded
 version, refuses after a foreign save with nothing written, inserts a
 never-saved design); full suite. Not tried with two real tabs.
+
+## 154. Photographic v2 is the built-in image prompt
+
+The user tested Photographic v2 (Prompt lab) on two kitchens (§144,
+§152) and chose it: "it works, let's remove other prompts".
+- `BUILT_IN_PROMPT` (the fallback when no saved prompt is marked for
+  businesses, or it can't be read) now carries v2's opening and closing.
+  The §132 wording drew render-like images.
+- Brief and colour preview stay on.
+- The saved prompts are database rows: the user deletes the others and
+  marks v2 "Used by businesses" on the Prompts page. If v2 was edited
+  there after the text was written into this decision trail (§144),
+  the saved row is the one businesses get.

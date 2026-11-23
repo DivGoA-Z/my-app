@@ -52,15 +52,22 @@ export interface ImagePrompt {
   sendColourPreview: boolean;
 }
 
-// The prompt Make image used from the start (§132), and still uses when no
-// saved prompt is marked for businesses.
+// The prompt Make image falls back to when no saved prompt is marked for
+// businesses (or it can't be read). Since §154 it is "Photographic v2",
+// the prompt that won the Prompt lab tests on two kitchens (§144, §152):
+// photographic light and materials, with a strict list of what may and
+// may not change. The original §132 wording drew a render-like image.
 export const BUILT_IN_PROMPT: ImagePrompt = {
   id: null,
   name: 'Built-in',
-  intro:
-    'Make ONE photorealistic photograph of the kitchen described below. The JSON is the brief: follow its `prompt.instructions` and `prompt.imagePrompt` exactly. ' +
-    'The pictures after it are the files listed in its `referenceImages`, each introduced by its file name.',
-  closing: 'Now make the one photograph from the main camera, as described. Return the image.',
+  intro: [
+    'Photograph this kitchen. Below are the design brief (JSON) and pictures of it: a line drawing and a rough colour draft from the camera, other views, and photos of the real finishes. The design is fixed; only the photography is yours.',
+    'The photo: a real interior photograph on a full-frame camera, 24 mm lens, f/8, from a tripod at chest height, verticals straight. Daylight from the window falls across the nearest counter; the far side is a little darker. Soft shadows under the wall cabinets and in the corners. Gloss fronts and stone reflect the window and lights. Materials match the finish photos at their real scale. Natural exposure, real contrast.',
+    'You MAY change only how light behaves: exposure, contrast, shadows, reflections, the softness of daylight.',
+    'You may NOT: move, resize or restyle anything; add any light fitting (no ceiling downlights, no extra strips), socket, switch, logo, appliance, shelf or object; change any colour or material from the colour draft or the finish photos. The sink, tap, fridge and chimney keep their colours from the draft.',
+    'The window is a real window with frame and glass, exactly as large and where the line drawing shows it. The colour draft is for placement only: re-photograph the scene; don\'t retouch it.',
+  ].join('\n\n'),
+  closing: 'Return one photograph from the main camera that looks like a real photo, not a 3D render, and contains nothing the brief doesn\'t list.',
   includeBrief: true,
   sendColourPreview: true,
 };

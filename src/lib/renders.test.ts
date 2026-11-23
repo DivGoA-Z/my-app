@@ -10,7 +10,7 @@ describe('the request', () => {
       { file: 'k-guide.png', mimeType: 'image/png', data: 'L' },
       { file: 'k-colour.jpg', mimeType: 'image/jpeg', data: 'C' },
     ]);
-    expect(parts[0]).toMatchObject({ text: expect.stringMatching(/ONE photorealistic photograph/) });
+    expect(parts[0]).toMatchObject({ text: expect.stringMatching(/^Photograph this kitchen\./) });
     expect(JSON.parse((parts[1] as { text: string }).text).prompt.imagePrompt).toBe('A kitchen.');
     expect(parts.slice(2, 6)).toEqual([
       { text: 'File "k-guide.png":' },
@@ -59,7 +59,7 @@ describe('prompts (§137)', () => {
   const brief = { prompt: { imagePrompt: 'A kitchen.' } } as unknown as RenderBrief;
   const cam = [{ file: 'k-guide.png', mimeType: 'image/png' as const, data: 'L' }];
 
-  it('the built-in prompt is what Make image always sent', () => {
+  it('the built-in prompt opens and closes the request (§154: the Photographic v2 words)', () => {
     const parts = renderParts(brief, cam);
     expect(parts[0]).toEqual({ text: BUILT_IN_PROMPT.intro });
     expect(parts.at(-1)).toEqual({ text: BUILT_IN_PROMPT.closing });
