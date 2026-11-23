@@ -9017,3 +9017,35 @@ The user tested Photographic v2 (Prompt lab) on two kitchens (§144,
   marks v2 "Used by businesses" on the Prompts page. If v2 was edited
   there after the text was written into this decision trail (§144),
   the saved row is the one businesses get.
+
+## 155. Kitchen design agent: own tool first, a local MCP server, `fill_run` first
+
+**Decided by the user (23 Nov 2026):**
+- **Your own tool first**, driven from Claude Code. No customer-facing
+  "Design for me" yet, so `PRINCIPLES.md` is unchanged.
+- It runs as a **local MCP server** that reuses the app's code and saves
+  a NEW design as the signed-in user, so RLS applies.
+- The **test set comes from existing designs** in the app.
+
+The full plan (tools, skill file, checks, scoring, six phases) is the
+"Kitchen Design Agent Plan" doc.
+
+**Built so far:**
+- `lib/catalogPlacement.ts` `cabinetFromCatalog`: the one copy from a
+  catalogue row to a placed cabinet, now shared by the Cabinets toolbar
+  and the agent's tools, so both start identical.
+- `lib/designTools/fillRun.ts` `fill_run`: catalogue ids left to right
+  along a wall from `fromLeftMm` (as you face it). Code chooses the
+  rotation (front into the room) and the stored x/y for each wall, so the
+  agent never computes a coordinate. Wall units can take a bottom height.
+- Each module is checked before placing: past the wall's end, a clash
+  (cabinets, appliances, pillars, and the run's own earlier units), or a
+  wall unit covering a window. It stops at the first failure with the
+  reason and position, places nothing more, and saves nothing.
+
+**Tested:** `fillRun.test.ts` covers all four walls' geometry, wall-unit
+height and each stop reason.
+
+**Next:** `run_checks`, `price`, `list_catalogue`, `create_room`,
+`place_appliance` as pure wrappers; then the MCP server and a brief
+extracted from existing designs.

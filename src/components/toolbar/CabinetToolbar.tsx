@@ -26,7 +26,7 @@ import { startPlaceGesture, type DragPayload } from '../editor/placeDrag';
 import { Chips, SearchBox } from '../inventory/CatalogueKit';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
-import { getDefaultElevationMm } from '../../lib/cabinetGeometry';
+import { cabinetFromCatalog } from '../../lib/catalogPlacement';
 import { useFitCornerPanel } from '../../hooks/useFitCornerPanel';
 import { effectiveStyleDefaults, withStyleDefaults } from '../../lib/styleDefaults';
 import type { CatalogItem } from '../../types/Catalog';
@@ -68,44 +68,10 @@ export function CabinetToolbar({ onManageInventory }: CabinetToolbarProps) {
 
   // The unit as it will be placed: centred in the room, unless a drag
   // (§91) puts it somewhere else.
+  // The shared catalogue → placed copy (lib/catalogPlacement.ts, §155),
+  // dropped in the middle of the room.
   function buildCabinet(item: CatalogItem): PlacedCabinetItem {
-    return {
-      id: crypto.randomUUID(),
-      layoutId,
-      moduleType: item.moduleType,
-      // Centered using the NEW cabinet's own footprint, so it doesn't
-      // spawn straddling a wall on a small room.
-      x: Math.max(0, (roomWidthMm - item.widthMm) / 2),
-      y: Math.max(0, (roomDepthMm - item.depthMm) / 2),
-      widthMm: item.widthMm,
-      depthMm: item.depthMm,
-      heightMm: item.heightMm,
-      elevationMm: getDefaultElevationMm(item.moduleType),
-      rotationDeg: 0,
-      material: item.material,
-      carcassBoardId: item.carcassBoardId,
-      finishId: item.finishId,
-      // Front configuration is SNAPSHOTTED from the catalogue rather
-      // than resolved live at render time — the opposite of how
-      // appliance models work, and deliberately so. A model is an asset
-      // reference the business improves centrally; a front is a design
-      // decision made per cabinet, and the designer changes it on
-      // individual units all the time. Re-reading the catalogue would
-      // silently undo those edits whenever the row changed.
-      //
-      // Left undefined when the catalogue row has no default, so it
-      // falls through to defaultFrontLayout(moduleType, widthMm) at
-      // read time — which keeps improving as that rule improves.
-      frontLayout: item.frontLayout,
-      handleId: item.handleId,
-      // Snapshotted for the same reason frontLayout is (see above), and
-      // deep-copied so editing this cabinet's panels can never reach
-      // back into the catalogue row's object.
-      panels: item.panels ? structuredClone(item.panels) : undefined,
-      extraParts: item.extraParts ? structuredClone(item.extraParts) : undefined,
-      unitPrice: item.unitPrice,
-      quantity: 1,
-    };
+    return cabinetFromCatalog(item, layoutId, { x: Math.max(0, (roomWidthMm - item.widthMm) / 2), y: Math.max(0, (roomDepthMm - item.depthMm) / 2) });
   }
 
   function handleAdd(item: CatalogItem) {
