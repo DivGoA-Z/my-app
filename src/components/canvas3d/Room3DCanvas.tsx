@@ -137,6 +137,7 @@ import type { PlacedCabinetItem } from '../../types/cabinet';
 import type { Obstacle, WallOrientation } from '../../types/layout';
 import { wallViewRoles } from '../../lib/wallView';
 import type { PlacedApplianceItem, ApplianceType } from '../../types/appliance';
+import { isFurniture } from '../../types/appliance';
 import { wallOpenings } from '../../lib/openSides';
 import { overhangByWorldSide } from '../../lib/countertop';
 
@@ -4076,6 +4077,8 @@ const APPLIANCE_MESH_COLORS: Record<ApplianceType, string> = {
   microwave: '#27272a',
   dishwasher: '#a1a1aa',
   'water-purifier': '#f4f4f5',
+  stool: '#8b6b4a',
+  chair: '#7a5c3e',
 };
 
 function ApplianceMesh({ item }: { item: PlacedApplianceItem }) {
@@ -4104,6 +4107,10 @@ function ApplianceMesh({ item }: { item: PlacedApplianceItem }) {
   const metalTextures = useMetalHardwareTextures(widthM, heightM);
   const isMetalHardware = item.applianceType === 'sink' || item.applianceType === 'chimney';
 
+  // §160: a stool or chair is legs and a seat (a chair adds a back), not
+  // a box that reads as a cabinet.
+  if (isFurniture(item.applianceType)) return <SeatMesh item={item} />;
+
   return (
     <mesh
       position={[worldX, centerY, worldZ]}
@@ -4123,6 +4130,49 @@ function ApplianceMesh({ item }: { item: PlacedApplianceItem }) {
         }
       />
     </mesh>
+  );
+}
+
+// §160: a stool (seat at its full height, four legs) or a chair (seat at
+// 450 mm, four legs, a back on the side away from its front). Local +z is
+// the front, as for every appliance (rotation 0 faces south).
+const CHAIR_SEAT_MM = 450;
+function SeatMesh({ item }: { item: PlacedApplianceItem }) {
+  const w = mmToWorld(item.widthMm);
+  const d = mmToWorld(item.depthMm);
+  const chair = item.applianceType === 'chair';
+  const seatTop = mmToWorld(chair ? Math.min(CHAIR_SEAT_MM, item.heightMm) : item.heightMm);
+  const seatT = mmToWorld(40);
+  const legR = mmToWorld(14);
+  const legH = seatTop - seatT;
+  const inset = mmToWorld(40);
+  const [worldX, worldZ] = groundPosition(item.x + item.widthMm / 2, item.y + item.depthMm / 2);
+  const colour = APPLIANCE_MESH_COLORS[item.applianceType];
+  const legs: [number, number][] = [
+    [-w / 2 + inset, -d / 2 + inset],
+    [w / 2 - inset, -d / 2 + inset],
+    [-w / 2 + inset, d / 2 - inset],
+    [w / 2 - inset, d / 2 - inset],
+  ];
+  return (
+    <group position={[worldX, mmToWorld(item.elevationMm), worldZ]} rotation={[0, clockwiseDegToThreeY(item.rotationDeg), 0]}>
+      <mesh position={[0, seatTop - seatT / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[w * 0.92, seatT, d * 0.92]} />
+        <meshStandardMaterial color={colour} roughness={0.6} />
+      </mesh>
+      {legs.map(([x, z], i) => (
+        <mesh key={i} position={[x, legH / 2, z]} castShadow>
+          <cylinderGeometry args={[legR, legR, legH, 10]} />
+          <meshStandardMaterial color="#3f3f46" roughness={0.5} metalness={0.3} />
+        </mesh>
+      ))}
+      {chair && item.heightMm > CHAIR_SEAT_MM && (
+        <mesh position={[0, seatTop + mmToWorld(item.heightMm - CHAIR_SEAT_MM) / 2, -d / 2 + mmToWorld(20)]} castShadow>
+          <boxGeometry args={[w * 0.92, mmToWorld(item.heightMm - CHAIR_SEAT_MM), mmToWorld(25)]} />
+          <meshStandardMaterial color={colour} roughness={0.6} />
+        </mesh>
+      )}
+    </group>
   );
 }
 

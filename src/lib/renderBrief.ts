@@ -33,7 +33,7 @@
 import { describeTiling, type SurfaceTiling } from './tiling';
 import type { PlacedCabinetItem, ModuleType } from '../types/cabinet';
 import type { PlacedApplianceItem } from '../types/appliance';
-import { APPLIANCE_TYPE_LABELS } from '../types/appliance';
+import { APPLIANCE_TYPE_LABELS, isFurniture } from '../types/appliance';
 import type { Obstacle, RoomLayout, WallOrientation } from '../types/layout';
 import { OBSTACLE_TYPE_LABELS } from '../types/layout';
 import type { SurfaceFinish } from '../types/finish';
@@ -961,7 +961,9 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
     'base cabinets (incl. sink, drawer, corner, trolley units)': count(input.cabinets, (c) => carriesCountertop(c)),
     'wall-hung upper cabinets': count(input.cabinets, (c) => c.moduleType === 'wall-cabinet'),
     'tall units (incl. pantry)': count(input.cabinets, (c) => c.moduleType === 'tall-unit' || c.moduleType === 'pantry-unit'),
-    appliances: input.appliances.length,
+    // §160: seating counted on its own, not as appliances.
+    appliances: input.appliances.filter((a) => !isFurniture(a.applianceType)).length,
+    'stools and chairs': input.appliances.filter((a) => isFurniture(a.applianceType)).length,
     'pillars / shafts / pipes / panels': input.obstacles.length,
     doors: count(allOpenings, (o) => o.kind === 'door'),
     windows: count(allOpenings, (o) => o.kind === 'window'),
@@ -986,7 +988,9 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
   if (!fixtures.length) notInThisRoom.push('decorative light fittings');
   // No commas inside a phrase: the negative prompt is a comma-separated
   // list, and a phrase with commas in it would split into fragments.
-  notInThisRoom.push('dining furniture or stools', 'people or pets', 'decor or utensils on the counters');
+  // §160: only when the design has no stools or chairs of its own.
+  if (!input.appliances.some((a) => isFurniture(a.applianceType))) notInThisRoom.push('dining furniture or stools');
+  notInThisRoom.push('people or pets', 'decor or utensils on the counters');
 
   // ---- Finish photos (§139) ----
   // Biggest surfaces first, so the cap drops a floor before the fronts.

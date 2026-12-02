@@ -59,7 +59,13 @@ export type ApplianceType =
   | 'fridge'
   | 'microwave'
   | 'dishwasher'
-  | 'water-purifier';
+  | 'water-purifier'
+  // §160: seating, placed and priced like an appliance so it reuses the
+  // catalogue, placement, collisions, 3D models and the "Looks like"
+  // text. Charged on the quote only when the design says so
+  // (RoomLayout.priceFurniture). A stool's height IS its seat height.
+  | 'stool'
+  | 'chair';
 
 // Single source of truth for display labels — ApplianceToolbar,
 // InventoryManager, and QuoteSidebar all show appliance types to the
@@ -76,7 +82,14 @@ export const APPLIANCE_TYPE_LABELS: Record<ApplianceType, string> = {
   microwave: 'Microwave',
   dishwasher: 'Dishwasher',
   'water-purifier': 'Water Purifier (RO)',
+  stool: 'Stool',
+  chair: 'Chair',
 };
+
+// §160: seating, not an appliance in the quote's or the brief's sense.
+export function isFurniture(type: ApplianceType): boolean {
+  return type === 'stool' || type === 'chair';
+}
 
 export interface PlacedApplianceItem {
   id: string;

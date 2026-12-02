@@ -20,11 +20,12 @@ import { toast } from 'sonner';
 import { Box, CookingPot, Droplets, Flame, GlassWater, Microwave, Refrigerator, WashingMachine, Wind, X } from 'lucide-react';
 import { Chips } from '../inventory/CatalogueKit';
 import { startPlaceGesture, type DragPayload } from '../editor/placeDrag';
+import { Checkbox } from '../ui/checkbox';
 import { useLayoutStore } from '../../store/layoutStore';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
 import type { ApplianceCatalogItem } from '../../types/Catalog';
-import { APPLIANCE_TYPE_LABELS } from '../../types/appliance';
+import { APPLIANCE_TYPE_LABELS , isFurniture } from '../../types/appliance';
 import type { ApplianceType, PlacedApplianceItem } from '../../types/appliance';
 
 // Mirrors the fallback used in App.tsx/CabinetToolbar — only matters
@@ -42,6 +43,7 @@ export function ApplianceToolbar({ onManageInventory }: ApplianceToolbarProps) {
   const appliances = useLayoutStore((state) => state.appliances);
   const currentLayout = useLayoutStore((state) => state.currentLayout);
   const applianceCatalog = useLayoutStore((state) => state.applianceCatalog);
+  const updateRoomSurfaces = useLayoutStore((state) => state.updateRoomSurfaces);
   const isInventoryLoading = useLayoutStore((state) => state.isInventoryLoading);
 
   const roomWidthMm = currentLayout?.dimensions.widthMm ?? DEFAULT_ROOM_WIDTH_MM;
@@ -104,8 +106,17 @@ export function ApplianceToolbar({ onManageInventory }: ApplianceToolbarProps) {
   // Picture tiles with a type filter (§85), as in the Cabinets panel.
   const shown = applianceCatalog.filter((a) => type === 'All' || APPLIANCE_TYPE_LABELS[a.applianceType] === type);
 
+  const hasSeating = appliances.some((a) => isFurniture(a.applianceType));
+
   return (
     <div className="flex flex-col gap-3">
+      {/* §160: stools and chairs are designed and shown; charged only if ticked. */}
+      {hasSeating && currentLayout && (
+        <label className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-[13px]">
+          <Checkbox checked={!!currentLayout.priceFurniture} onCheckedChange={(c) => updateRoomSurfaces({ priceFurniture: c === true })} />
+          Charge for stools and chairs on the quote
+        </label>
+      )}
       {groups.length > 1 && (
         <Chips options={['All', ...groups.map(([t]) => APPLIANCE_TYPE_LABELS[t])]} value={type} onChange={setType} />
       )}

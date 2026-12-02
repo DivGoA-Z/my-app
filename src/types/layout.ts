@@ -255,6 +255,10 @@ export interface RoomLayout {
   // specification at zero, same as an unpriced fixture — not supplying
   // it is different from it being free.
   priceCountertop?: boolean;
+  // §160: stools and chairs on the quote. Off (the default) = shown in
+  // the design and the images, priced at zero, like the slab when it isn't
+  // supplied.
+  priceFurniture?: boolean;
   // Whether floor, wall and ceiling finishes are CHARGED on the quote
   // (§123). Same shape as priceCountertop: often the civil contractor or
   // the homeowner does the tiling, so the finishes are designed and shown

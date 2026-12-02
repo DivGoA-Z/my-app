@@ -737,3 +737,14 @@ describe('seating overhang in the brief (§159)', () => {
     expect(b.prompt.imagePrompt).toMatch(/Seating overhang: the countertop reaches 300 mm past the back of the .*knee space underneath for stools/);
   });
 });
+
+describe('seating in the brief (§160)', () => {
+  it('drops "no stools" from what is absent once the design has some, and counts them apart', () => {
+    const stool = appliance({ id: 'st', applianceType: 'stool', x: 0, y: 1500, widthMm: 400, depthMm: 400, heightMm: 650, elevationMm: 0 });
+    const b = buildRenderBrief(input({ appliances: [stool] }));
+    expect(b.notInThisRoom).not.toContain('dining furniture or stools');
+    expect(b.inventory['stools and chairs']).toBe(1);
+    expect(b.inventory.appliances).toBe(0);
+    expect(buildRenderBrief(input()).notInThisRoom).toContain('dining furniture or stools');
+  });
+});

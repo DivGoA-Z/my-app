@@ -443,7 +443,8 @@ alter table public.appliance_catalog_items
   drop constraint if exists appliance_catalog_items_appliance_type_check;
 alter table public.appliance_catalog_items
   add constraint appliance_catalog_items_appliance_type_check
-  check (appliance_type in ('stove', 'chimney', 'oven', 'otg', 'toaster', 'sink', 'fridge', 'microwave', 'dishwasher', 'water-purifier'));
+  check (appliance_type in ('stove', 'chimney', 'oven', 'otg', 'toaster', 'sink', 'fridge', 'microwave', 'dishwasher', 'water-purifier', 'stool', 'chair'));
+
 
 alter table public.surface_finishes add column if not exists normal_map_url text;
 alter table public.surface_finishes add column if not exists roughness_map_url text;
@@ -504,6 +505,20 @@ update public.appliance_catalog_items set appearance = 'black glass built-in ove
 update public.appliance_catalog_items set appearance = 'black and stainless-steel countertop oven-toaster-griller' where id = 'app_cat_otg_450' and appearance is null;
 update public.appliance_catalog_items set appearance = 'stainless-steel two-slice toaster' where id = 'app_cat_toaster_300' and appearance is null;
 update public.appliance_catalog_items set appearance = 'black granite-composite single-bowl inset sink with a matte black tap' where id = 'app_cat_sink_single' and appearance is null;
+
+-- §160: seating in the library (placeholder prices; a stool's height is
+-- its seat). Charged on a quote only when the design turns it on.
+alter table public.layouts add column if not exists price_furniture boolean;
+insert into public.appliance_catalog_items
+  (id, label, appliance_type, width_mm, depth_mm, height_mm, default_elevation_mm, model_url, unit_price, business_id)
+values
+  ('app_cat_counter_stool', 'Counter Stool (seat 650mm)', 'stool', 400, 400, 650, 0, null, 3500, 'biz_default'),
+  ('app_cat_bar_stool', 'Bar Stool (seat 750mm)', 'stool', 400, 400, 750, 0, null, 3800, 'biz_default'),
+  ('app_cat_dining_chair', 'Dining Chair', 'chair', 450, 500, 900, 0, null, 4500, 'biz_default')
+on conflict (id) do nothing;
+update public.appliance_catalog_items set appearance = 'wooden counter stool with a round seat and a footrest ring' where id = 'app_cat_counter_stool' and appearance is null;
+update public.appliance_catalog_items set appearance = 'black metal bar stool with a padded seat and a footrest' where id = 'app_cat_bar_stool' and appearance is null;
+update public.appliance_catalog_items set appearance = 'simple wooden dining chair with a slatted back' where id = 'app_cat_dining_chair' and appearance is null;
 
 -- CORRECTED: this used to disable RLS on these six tables, back when
 -- there was no auth to write a policy against. That's no longer true —

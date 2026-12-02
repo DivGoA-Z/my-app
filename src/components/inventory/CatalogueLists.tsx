@@ -63,7 +63,7 @@ const OBSTACLE_TYPES: ObstacleType[] = ['pillar', 'shaft', 'exposed-pipe', 'elec
 // 'sink' must stay listed: after the sink became an appliance it was
 // missing here once, and no sink row could be created at all.
 const APPLIANCE_TYPES: ApplianceType[] = [
-  'sink', 'stove', 'chimney', 'oven', 'otg', 'toaster', 'fridge', 'microwave', 'dishwasher', 'water-purifier',
+  'sink', 'stove', 'chimney', 'oven', 'otg', 'toaster', 'fridge', 'microwave', 'dishwasher', 'water-purifier', 'stool', 'chair',
 ];
 const FRONT_KINDS: FrontKind[] = [
   'single-door', 'double-door', 'drawers', 'trolley', 'open-shelf', 'false-front', 'appliance-housing', 'tambour', 'lift-up',

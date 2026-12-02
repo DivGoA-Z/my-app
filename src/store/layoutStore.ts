@@ -301,6 +301,7 @@ interface LayoutStore {
         | 'priceSurfaces'
         | 'discount'
         | 'priceCountertop'
+        | 'priceFurniture'
       >
     >
   ) => void;

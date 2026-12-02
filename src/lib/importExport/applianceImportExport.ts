@@ -41,6 +41,8 @@ const APPLIANCE_TYPES: readonly ApplianceType[] = [
   'microwave',
   'dishwasher',
   'water-purifier',
+  'stool',
+  'chair',
 ];
 
 const SHEET_NAME = 'Appliances';

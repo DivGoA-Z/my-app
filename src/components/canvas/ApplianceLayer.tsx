@@ -67,6 +67,8 @@ const APPLIANCE_COLORS: Record<ApplianceType, string> = {
   microwave: 'rgba(192, 132, 252, 0.65)',
   dishwasher: 'rgba(45, 212, 191, 0.65)',
   'water-purifier': 'rgba(56, 189, 248, 0.65)',
+  stool: 'rgba(180, 140, 100, 0.6)',
+  chair: 'rgba(160, 120, 85, 0.6)',
 };
 
 const COLLISION_OVERLAY_FILL = 'rgba(220, 38, 38, 0.45)'; // red-600 @ 45% — matches CabinetLayer

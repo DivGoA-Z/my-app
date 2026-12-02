@@ -91,6 +91,8 @@ interface LayoutRow {
   // §130 — {kind, value}; NULL = no discount.
   discount?: QuoteDiscount | null;
   price_countertop: boolean | null;
+  // §160 — absent until schema.sql is re-run.
+  price_furniture?: boolean | null;
   margin_percent: number | null;
   sheet_waste_factor: number | null;
   project_charges: RoomLayout['projectCharges'] | null;
@@ -198,6 +200,7 @@ function layoutToRow(
     ...(layout.priceSurfaces !== undefined ? { price_surfaces: layout.priceSurfaces } : {}),
     ...(layout.discount !== undefined ? { discount: layout.discount } : {}),
     price_countertop: layout.priceCountertop ?? null,
+    ...(layout.priceFurniture !== undefined ? { price_furniture: layout.priceFurniture } : {}),
     margin_percent: layout.marginPercent ?? null,
     sheet_waste_factor: layout.sheetWasteFactor ?? null,
     project_charges: layout.projectCharges ?? null,
@@ -249,6 +252,7 @@ function rowToLayout(row: LayoutRow): RoomLayout {
     // Same reasoning as priceElectrical — "is the countertop charged?"
     // has a real answer for every project, and it's usually no.
     priceCountertop: row.price_countertop ?? false,
+    priceFurniture: row.price_furniture ?? undefined,
     // Left undefined (not defaulted to a number here) when unset —
     // lib/bom.ts's DEFAULT_MARGIN_PERCENT is the single place that
     // fallback lives, so this file doesn't need its own copy of it.

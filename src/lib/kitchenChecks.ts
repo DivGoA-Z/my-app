@@ -38,6 +38,7 @@ import { openingsForWall } from './openings';
 import { openSides, wallOpenings } from './openSides';
 import { backWall } from './wallView';
 import { checkIslands } from './island';
+import { checkSeatHeights } from './seating';
 
 export interface KitchenCheckFinding {
   // Stable across re-renders for the same underlying condition, so a
@@ -442,6 +443,8 @@ export function checkKitchenErgonomics(
     ...checkBacksOnOpenSide(layout, cabinets),
     // §159: islands (finished back, walkway all round).
     ...checkIslands(layout, cabinets, appliances),
+    // §160: stools' seat height against their counter.
+    ...checkSeatHeights(cabinets, appliances),
   ];
 }
 

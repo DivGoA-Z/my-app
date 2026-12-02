@@ -42,6 +42,7 @@ import type { ConstructionSettings } from '../types/construction';
 import { cabinetCutParts, edgeBandMm, loosePartsCut, partAreaSqM, type CutPart } from './cutList';
 import { wallOpenings } from './openSides';
 import { patchExists, patchVisibleSqM } from './surfacePatches';
+import { isFurniture } from '../types/appliance';
 
 export interface BOMLineItem {
   cabinetId: string;
@@ -603,7 +604,8 @@ export function calculateBOM(
     heightMm: item.heightMm,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
-    lineTotal: item.unitPrice * item.quantity,
+    // §160: stools and chairs are charged only when the design says so.
+    lineTotal: isFurniture(item.applianceType) && !layout?.priceFurniture ? 0 : item.unitPrice * item.quantity,
   }));
 
   const applianceSubtotal = sum(applianceLineItems, (l) => l.lineTotal);

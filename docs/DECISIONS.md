@@ -9186,3 +9186,43 @@ only if someone sets an overhang on a side that meets a tall unit.
 **Tested:** side mapping, area with and without an overhang, grouping,
 the seating preset, both checks, and the brief; full suite. Not seen in a
 browser.
+
+## 160. Stools and chairs, tucked under an island's seating overhang, charged only if chosen
+
+**Why.** The user: "chairs tuck in", "chair types", and "give an option
+for chairs" (asked whether seating is priced or decor).
+
+**What.**
+- **Seating as appliance types** `stool` and `chair` (`isFurniture`).
+  This reuses the catalogue, placement and dragging, collisions, models,
+  the "Looks like" text (§141) and the Excel sheet. A stool's height is
+  its seat height.
+- **Database:** the appliance-type check allows them. The library gains
+  a Counter Stool (650 mm seat), a Bar Stool (750 mm) and a Dining Chair
+  (900 mm overall), with placeholder prices and appearance text.
+- **Price:** `layouts.price_furniture` / `RoomLayout.priceFurniture`.
+  Off by default: seating is designed and drawn, with line total 0, like
+  an unsupplied slab. The **Appliances** panel has "Charge for stools and
+  chairs on the quote" once the design has one.
+- **3D:** `SeatMesh` instead of a box. A stool is a seat at its full
+  height on four legs; a chair has a 450 mm seat and a back on the side
+  away from its front.
+- **Add stools along the seating side** (island inspector, after a
+  seating overhang, §159), `lib/seating.ts`:
+  - one stool per ~600 mm of each seated unit's width;
+  - near edge 50 mm off the carcass, under the slab, facing the island;
+  - the catalogue stool whose seat is closest to 300 mm below the counter
+    top;
+  - spots already taken are skipped, so it's idempotent.
+- **Check:** a stool within 700 mm of a seating counter whose seat isn't
+  230–380 mm below the counter top ("about 300 mm is comfortable").
+- **Brief:** "dining furniture or stools" is only listed as absent when
+  the design has none; stools and chairs are counted apart from
+  appliances, and described by their "Looks like".
+
+**Not done:** chairs around a table (no table object), and a raised
+breakfast-bar level.
+
+**Tested:** `seating.test.ts` (choosing the stool, positions, skipping
+taken spots, the reasons, the seat-height check, charged only when
+ticked) and the brief; full suite. Not seen in a browser.

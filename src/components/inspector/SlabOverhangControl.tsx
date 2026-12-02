@@ -10,6 +10,8 @@ import { Button } from '../ui/button';
 import { carriesCountertop, COUNTERTOP_OVERHANG_MM } from '../../lib/cabinetGeometry';
 import { isIslandUnit, seatingOverhangPatches } from '../../lib/island';
 import { SEATING_OVERHANG_MM, type OwnSide } from '../../lib/countertop';
+import { stoolsAlongIsland } from '../../lib/seating';
+import { toast } from 'sonner';
 import type { PlacedCabinetItem } from '../../types/cabinet';
 
 const SIDES: [OwnSide, string][] = [
@@ -23,6 +25,10 @@ export function SlabOverhangControl({ cabinet }: { cabinet: PlacedCabinetItem })
   const cabinets = useLayoutStore((s) => s.cabinets);
   const dims = useLayoutStore((s) => s.currentLayout?.dimensions);
   const updateCabinet = useLayoutStore((s) => s.updateCabinet);
+  const appliances = useLayoutStore((s) => s.appliances);
+  const catalog = useLayoutStore((s) => s.applianceCatalog);
+  const addAppliance = useLayoutStore((s) => s.addAppliance);
+  const layoutId = useLayoutStore((s) => s.currentLayout?.id ?? '');
   if (!dims || !carriesCountertop(cabinet)) return null;
   const stored = cabinets.find((c) => c.id === cabinet.id) ?? cabinet;
   const island = isIslandUnit(stored, dims);
@@ -54,6 +60,21 @@ export function SlabOverhangControl({ cabinet }: { cabinet: PlacedCabinetItem })
           }}
         >
           Seating overhang on this island ({SEATING_OVERHANG_MM} mm at the back)
+        </Button>
+      )}
+      {/* §160: stools tucked under the seating overhang, ~600 mm apart. */}
+      {island && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            const r = stoolsAlongIsland({ unit: stored, cabinets, appliances, catalog, dims, layoutId });
+            if (r.problem) return toast.error(r.problem);
+            for (const a of r.placed) addAppliance(a);
+            toast.success(r.placed.length ? `Added ${r.placed.length} stool${r.placed.length === 1 ? '' : 's'} along the seating side.` : 'There are stools there already.');
+          }}
+        >
+          Add stools along the seating side
         </Button>
       )}
     </div>
