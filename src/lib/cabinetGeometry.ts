@@ -24,6 +24,7 @@ import {
   getFootprint,
   rotateFootprint,
 } from './footprint';
+import { slabAreaSqM } from './countertop';
 
 export { getFootprint } from './footprint';
 
@@ -102,15 +103,9 @@ export function carriesCountertop(item: Pick<PlacedCabinetItem, 'moduleType' | '
 // readout both call, so they can't quietly disagree about how much
 // countertop there is.
 export function countertopAreaSqM(cabinets: PlacedCabinetItem[]): number {
-  const overhangM = COUNTERTOP_OVERHANG_MM / 1000;
-  return cabinets
-    .filter((c) => carriesCountertop(c))
-    .reduce(
-      (total, c) =>
-        total +
-        (c.widthMm / 1000 + overhangM * 2) * (c.depthMm / 1000 + overhangM * 2) * c.quantity,
-      0
-    );
+  // §159: each side's overhang (20 mm unless the designer set one, e.g. a
+  // 300 mm seating overhang), the same rule the 3D slab draws.
+  return cabinets.filter((c) => carriesCountertop(c)).reduce((total, c) => total + slabAreaSqM(c), 0);
 }
 
 // Rotates by +-90°, keeping the same center where possible, and

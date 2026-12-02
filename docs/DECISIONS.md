@@ -9145,3 +9145,44 @@ with the mouse; patches in the editor's 2D elevation view and plan.
 **Tested:** visible area (window, wall unit, open side), the quote lines,
 from-left on all walls, the Backsplash preset, and the brief; full suite.
 Not seen in a browser.
+
+## 159. Countertop overhang per side; islands (seating overhang, finished back, walkway)
+
+**Why.** The user: "island kitchen items like central island with slab
+protruding out and chairs tuck in". This is part 1; seating is §160.
+
+**What.**
+- `PlacedCabinetItem.slabOverhang` = {front, back, left, right}, in mm,
+  as you face the unit (cabinets JSONB, no column). Unset sides are
+  20 mm.
+- `lib/countertop.ts` is now the one rule:
+  - `worldSideOf` maps a unit's sides to the room's minX/maxX/minY/maxY
+    by rotation. Rotation 0's front is south, so its left is west.
+  - `overhangByWorldSide` gives the defaults plus overrides.
+  - `slabAreaSqM` gives the area.
+- The 3D slab (`countertopOverhangs`) starts from `overhangByWorldSide`
+  and still zeroes a side flush with a tall neighbour.
+  `countertopAreaSqM` (the quote) uses `slabAreaSqM`. That is exactly the
+  old formula when nothing is set: no existing quote moved (every
+  existing test unchanged).
+- **Islands** (`lib/island.ts`): floor units with a countertop whose back
+  isn't against a wall, grouped when touching (5 mm).
+  - **Seating overhang on this island** sets 300 mm on every free back,
+    not a back covered by another unit back-to-back.
+  - Checks: a back that shows without a seating overhang ("plan a
+    finished back panel and check it's in the quote"). And the walkway:
+    the gap on each side from the island's outline, slab included, to the
+    nearest wall or floor-standing item; under 1,000 mm is flagged.
+- **Inspector:** "Countertop overhang (mm)" Front / Back / Left / Right,
+  plus the island button.
+- **Image brief:** "Seating overhang: the countertop reaches 300 mm past
+  the back of … (the island), with open knee space underneath for stools
+  to tuck in."
+
+**Known limit:** the quote's slab area doesn't apply the 3D view's
+flush-neighbour suppression. That's unchanged from before; it matters
+only if someone sets an overhang on a side that meets a tall unit.
+
+**Tested:** side mapping, area with and without an overhang, grouping,
+the seating preset, both checks, and the brief; full suite. Not seen in a
+browser.

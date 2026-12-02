@@ -91,7 +91,6 @@ import { sinkModelBaseMm } from '../../lib/sinkPlacement';
 import {
   carriesCountertop,
   COUNTERTOP_THICKNESS_MM,
-  COUNTERTOP_OVERHANG_MM,
 } from '../../lib/cabinetGeometry';
 import { currentFootprintRect } from '../../lib/footprint';
 import type { FootprintRect } from '../../lib/footprint';
@@ -139,6 +138,7 @@ import type { Obstacle, WallOrientation } from '../../types/layout';
 import { wallViewRoles } from '../../lib/wallView';
 import type { PlacedApplianceItem, ApplianceType } from '../../types/appliance';
 import { wallOpenings } from '../../lib/openSides';
+import { overhangByWorldSide } from '../../lib/countertop';
 
 export interface Room3DCanvasProps {
   widthMm: number;
@@ -3663,10 +3663,13 @@ function countertopOverhangs(
       .map((o) => currentFootprintRect(o)),
   ];
 
-  let left = COUNTERTOP_OVERHANG_MM;
-  let right = COUNTERTOP_OVERHANG_MM;
-  let front = COUNTERTOP_OVERHANG_MM;
-  let back = COUNTERTOP_OVERHANG_MM;
+  // §159: 20 mm a side unless the designer set one (lib/countertop.ts).
+  // Here "front"/"back" are the room's minY/maxY, not the cabinet's own.
+  const own = overhangByWorldSide(item);
+  let left = own.minX;
+  let right = own.maxX;
+  let front = own.minY;
+  let back = own.maxY;
 
   for (const n of tallNeighbourFootprints) {
     const nMinX = n.x;

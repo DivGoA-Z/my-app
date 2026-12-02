@@ -162,6 +162,8 @@ export interface CabinetEntry {
   fronts: { summary: string; panels: FrontPanelDescription[]; openShelves: number; shelvesFromBottomMm: number[] };
   handle: { name: string; kind: string; colourHex: string; colourName: string; finish: string } | null;
   countertop: boolean;
+  // §159: the designer's own slab overhangs (unset sides are 20 mm).
+  slabOverhangMm?: PlacedCabinetItem['slabOverhang'];
 }
 
 export interface ApplianceEntry {
@@ -743,6 +745,7 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
             ? { name: handleSpec.label, kind: 'handleless', colourHex: '', colourName: 'none', finish: 'push-to-open, nothing on the front' }
             : null,
       countertop: carriesCountertop(c),
+      slabOverhangMm: c.slabOverhang,
     };
   });
   // What other items call a cabinet: its code, or (§114) its description.
@@ -1367,6 +1370,11 @@ function buildPrompt(b: Omit<RenderBrief, 'prompt'>, useRefs = true): RenderBrie
     lines.push(`Appliances look like this: ${looks.join('; ')}. Every appliance is unbranded: no logos, names or lettering on any of them.`);
   }
 
+  // §159: a seating overhang, said so the model draws knee space under it.
+  const seating = b.cabinets.filter((c) => c.countertop && (c.slabOverhangMm?.back ?? 0) >= 150);
+  if (seating.length) {
+    lines.push(`Seating overhang: the countertop reaches ${mm(Math.max(...seating.map((c) => c.slabOverhangMm!.back!)))} past the back of the ${countByType(seating.map((c) => c.type))}${seating.some((c) => !c.against) ? ' (the island)' : ''}, with open knee space underneath for stools to tuck in.`);
+  }
   if (b.countertop) {
     lines.push(
       `Countertop: one continuous ${mm(b.countertop.thicknessMm)} slab over ${b.countertop.covers.join(', ')}, top at ${b.countertop.topHeightsMm.map(mm).join(' / ')}, ${mm(b.countertop.overhangMm)} front overhang; ${b.countertop.finish ? finishPhrase(b.countertop.finish) : 'material not chosen yet: plain polished light-grey quartz, no veining'}.`

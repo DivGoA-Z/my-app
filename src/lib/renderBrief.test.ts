@@ -729,3 +729,11 @@ describe('patches in the brief (§158)', () => {
     expect(b.referenceImages.some((r) => r.kind === 'finish-swatch' && r.finishName === 'White Subway Tile')).toBe(true);
   });
 });
+
+describe('seating overhang in the brief (§159)', () => {
+  it('says how far the slab reaches past the back, with knee space', () => {
+    const base = input();
+    const b = buildRenderBrief(input({ cabinets: base.cabinets.map((c) => (c.moduleType === 'wall-cabinet' ? c : { ...c, slabOverhang: { back: 300 } })) }));
+    expect(b.prompt.imagePrompt).toMatch(/Seating overhang: the countertop reaches 300 mm past the back of the .*knee space underneath for stools/);
+  });
+});

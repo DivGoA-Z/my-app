@@ -152,8 +152,19 @@ export interface CornerPanel {
   widthMm: number;
 }
 
+// §159: how far the countertop slab reaches past this unit, per side as
+// you stand facing its front. Unset sides keep the standard 20 mm. A
+// seating overhang (an island's back, a breakfast counter) is ~300 mm.
+export interface SlabOverhang {
+  front?: number;
+  back?: number;
+  left?: number;
+  right?: number;
+}
+
 export interface PlacedCabinetItem {
   id: string;
+  slabOverhang?: SlabOverhang;
   layoutId: string;          // FK -> RoomLayout.id
   moduleType: ModuleType;
   x: number;                 // mm, top-left corner on grid
