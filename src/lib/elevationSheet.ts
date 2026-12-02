@@ -177,6 +177,12 @@ export function elevationSheetSvg(brief: RenderBrief): ElevationSheet {
         : rect(0, 0, len, ceiling, `fill="${WALL_FILL}" stroke="${INK}" stroke-width="1.5"`)
     );
 
+    // §158: patches of another finish, behind openings and units.
+    for (const p of (brief.room.patches ?? []).filter((x) => x.surface === wallName)) {
+      g.push(rect(p.fromLeftMm, p.bottomMm, p.widthMm, p.heightMm, `fill="#e7e5e4" stroke="${INK}" stroke-width="1" stroke-dasharray="6 4"`));
+      if (p.label) labels.push({ text: p.label, centerMm: p.fromLeftMm + p.widthMm / 2, up: p.bottomMm + p.heightMm / 2 > ceiling / 2 });
+    }
+
     // Openings, behind everything that stands in front of the wall.
     for (const el of wall.elementsLeftToRight) {
       const op = opByRef.get(el.ref);

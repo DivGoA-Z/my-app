@@ -9100,3 +9100,48 @@ somewhere"; "corner filter only".
 
 **Tested:** the all-walls copy (two walls, then idempotent); full suite.
 Not seen in a browser.
+
+## 158. Patches: an area of another finish on a wall, the floor or the ceiling
+
+**Why.** The user: "ability to select a patch on any surface and make it
+any other colour/finish". The plan was walls, floor and ceiling first;
+countertop and cabinet fronts later.
+
+**What.**
+- **Data:** `SurfacePatch` in `layouts.surface_patches` (jsonb).
+  - On a wall, x runs from the wall's START (like an opening's
+    `offsetMm`) and y up from the floor. On the floor or ceiling, x and y
+    are room mm.
+  - Each has its own finish, tint, tiling and name.
+  - It's only written once a design has a patch, so a database without
+    the column still saves.
+- **Price** (`lib/surfacePatches.ts`, `bom.ts`):
+  - A patch is charged on its VISIBLE area: its rectangle minus the
+    union of the openings in it and anything in front (wall: elevation
+    items; floor: floor-standing units, appliances, pillars; ceiling:
+    nothing). Overlaps are counted once, on a coordinate grid like
+    `wallSegments`.
+  - That area is taken off its surface's own exposed area, so it's never
+    charged twice. It has its own quote line, e.g. "North wall ·
+    Backsplash".
+  - A patch on an open side (§146) doesn't exist.
+- **3D:** a finished layer 2 mm in front of the wall's inside face (above
+  the floor, below the ceiling), cut around doors and windows by
+  `wallSegments`, and hidden with its wall.
+- **Editing:** Surfaces → Patches.
+  - Typed as people measure: from the left corner as you face the wall,
+    and up from the floor (`wallXFromLeft` converts).
+  - **Backsplash: counter to wall cabinets** fills the band between the
+    890 mm counter top and that wall's lowest wall cabinet, or 1,500 mm.
+  - Uses the usual finish library; each patch shows the m² seen.
+- **Image brief:** `room.patches` (from the left), a prompt line per
+  patch ("Backsplash: on the north wall, … from the counter top, in …
+  Only that area …"), its finish photo attached, and a dashed outline on
+  the elevation sheet.
+
+**Not yet:** patches on the countertop or cabinet fronts; drawing a patch
+with the mouse; patches in the editor's 2D elevation view and plan.
+
+**Tested:** visible area (window, wall unit, open side), the quote lines,
+from-left on all walls, the Backsplash preset, and the brief; full suite.
+Not seen in a browser.

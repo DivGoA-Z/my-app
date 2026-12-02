@@ -711,3 +711,21 @@ describe('colour words and hung units (§152)', () => {
     expect(b.countertop!.topHeightsMm.every((z) => z < 1000)).toBe(true);
   });
 });
+
+describe('patches in the brief (§158)', () => {
+  it('lists a patch from the left, describes it in the prompt and attaches its finish photo', () => {
+    const tile: SurfaceFinish = { ...walnut, id: 'f-tile', label: 'White Subway Tile', finishTypeLabel: 'Wall tile', albedoUrl: '/textures/subway.jpg' };
+    const base = input();
+    const b = buildRenderBrief(
+      input({
+        attachSwatches: true,
+        finishes: [walnut, tile],
+        layout: { ...base.layout, surfacePatches: [{ id: 'p', surface: 'south', xMm: 0, yMm: 890, widthMm: 1000, heightMm: 560, finishId: 'f-tile', label: 'Backsplash' }] },
+      })
+    );
+    // South wall: stored x 0 is the wall START (east end); from the left = 3000 − 0 − 1000.
+    expect(b.room.patches![0]).toMatchObject({ surface: 'south', fromLeftMm: 2000, bottomMm: 890, widthMm: 1000 });
+    expect(b.prompt.imagePrompt).toMatch(/Backsplash: on the south wall, 1000 mm wide × 560 mm high, starting 2000 mm from the left corner and 890 mm up \(from the counter top\), in .*White Subway Tile/);
+    expect(b.referenceImages.some((r) => r.kind === 'finish-swatch' && r.finishName === 'White Subway Tile')).toBe(true);
+  });
+});

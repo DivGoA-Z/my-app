@@ -57,6 +57,7 @@ import { resolveSinkCutout } from './applianceGeometry';
 import { lookAnglesFromDirection } from './scene3d';
 import { resolveAllFixtures } from './fixtures';
 import { wallOpenings } from './openSides';
+import { patchExists } from './surfacePatches';
 
 export const RENDER_BRIEF_SCHEMA = 'kitchen-render-brief/v1';
 
@@ -283,6 +284,10 @@ export interface RenderBrief {
       elementsLeftToRight: WallElement[];
     }[];
     notSpecifiedMeans: string;
+    // §158: areas of another finish. On a wall: from the LEFT corner as
+    // you face it and up from the floor; on the floor/ceiling: from the
+    // west and north walls.
+    patches?: { surface: string; label?: string; fromLeftMm: number; bottomMm: number; widthMm: number; heightMm: number; finish: FinishDescription | null }[];
   };
   countertop: {
     finish: FinishDescription | null;
@@ -995,6 +1000,23 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
   for (const c of cabinets) addSwatch(c.finish, c.type === MODULE_LABELS['wall-cabinet'] ? 'upper cabinet fronts' : c.countertop ? 'base cabinet fronts' : 'tall unit fronts');
   addSwatch(countertop?.finish, 'countertop');
   for (const w of walls) addSwatch(w.finish, `${w.wall} wall`);
+  // §158: patches, with their own finish photos.
+  const patchEntries = (layout.surfacePatches ?? [])
+    .filter((p) => patchExists(p, layout))
+    .map((p) => {
+      const isWall = p.surface !== 'floor' && p.surface !== 'ceiling';
+      const fromLeft = isWall && (p.surface === 'south' || p.surface === 'west') ? wallLengthMm(p.surface as WallOrientation, roomW, roomD) - p.xMm - p.widthMm : p.xMm;
+      return {
+        surface: p.surface,
+        label: p.label,
+        fromLeftMm: r(fromLeft),
+        bottomMm: r(p.yMm),
+        widthMm: r(p.widthMm),
+        heightMm: r(p.heightMm),
+        finish: optionalFinish(p.finishId, p.colorOverride, p.tiling),
+      };
+    });
+  for (const p of patchEntries) addSwatch(p.finish, `${p.label ?? 'patch'} on the ${p.surface}${p.surface === 'floor' || p.surface === 'ceiling' ? '' : ' wall'}`);
   addSwatch(roomFloor, 'floor');
   addSwatch(roomCeiling, 'ceiling');
   const swatchImages: ReferenceImage[] = input.attachSwatches
@@ -1033,6 +1055,7 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
       ceilingHeightMm: ceilingMm,
       floor: roomFloor,
       ceiling: roomCeiling,
+      patches: patchEntries.length ? patchEntries : undefined,
       walls,
       notSpecifiedMeans: `A finish of null means nothing has been chosen yet, and the surface stays as plain as the reference image shows it: walls matte off-white plaster (${PLAIN_PLASTER_HEX}), the floor plain light-grey tiles, the ceiling plain white, the countertop plain polished light-grey stone. Do not invent tiles, wallpaper, backsplashes, paint colours or patterns.`,
     },
@@ -1375,6 +1398,14 @@ function buildPrompt(b: Omit<RenderBrief, 'prompt'>, useRefs = true): RenderBrie
   lines.push(`${wallClauses.length ? `Walls: ${wallClauses.join('; ')}. ` : ''}${WALL_SURFACES}${openLine}`);
   const scale = tileRowsLine(b);
   if (scale) lines.push(scale);
+  // §158: patches, as a person would say where they are.
+  for (const p of b.room.patches ?? []) {
+    const onWall = p.surface !== 'floor' && p.surface !== 'ceiling';
+    const where = onWall
+      ? `on the ${p.surface} wall, ${mm(p.widthMm)} wide × ${mm(p.heightMm)} high, starting ${mm(p.fromLeftMm)} from the left corner and ${mm(p.bottomMm)} up${p.bottomMm >= 850 && p.bottomMm <= 950 ? ' (from the counter top)' : ''}`
+      : `on the ${p.surface}, ${mm(p.widthMm)} × ${mm(p.heightMm)}, ${mm(p.fromLeftMm)} from the west wall and ${mm(p.bottomMm)} from the north wall`;
+    lines.push(`${p.label ? `${cap(p.label)}: ` : 'An area of another finish: '}${where}, in ${finishPhrase(p.finish, 'the same finish')}. Only that area; the rest of the surface keeps its own finish.`);
+  }
   lines.push(`Floor: ${finishPhrase(b.room.floor, UNSET.floor)}. Ceiling: ${finishPhrase(b.room.ceiling, UNSET.ceiling)}.`);
 
   const on = b.lighting.fixtures.filter((f) => f.on);
