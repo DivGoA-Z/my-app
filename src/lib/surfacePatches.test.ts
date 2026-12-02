@@ -49,3 +49,21 @@ describe('patches of another finish (§158)', () => {
     expect(north(without).exposedSqM - north(withBand).exposedSqM).toBeCloseTo(1.3, 6);
   });
 });
+
+describe('editing patches (§158)', () => {
+  it('"from the left as you face it" maps to the wall start on every wall', async () => {
+    const { wallXFromLeft } = await import('./surfacePatches');
+    const dims = { widthMm: 4000, depthMm: 3000 };
+    expect(wallXFromLeft('north', 500, 1000, dims)).toBe(500);
+    expect(wallXFromLeft('east', 500, 1000, dims)).toBe(500);
+    expect(wallXFromLeft('south', 500, 1000, dims)).toBe(2500);
+    expect(wallXFromLeft('west', 500, 1000, dims)).toBe(1500);
+  });
+
+  it('the Backsplash preset fills from the counter to the lowest wall cabinet', async () => {
+    const { backsplashPreset } = await import('./surfacePatches');
+    const l = room([]);
+    expect(backsplashPreset('north', l, [cabinet('wall-cabinet', 600, 300, 700, { x: 0, y: 0, elevationMm: 1450 })])).toEqual({ fromLeftMm: 0, yMm: 890, widthMm: 3000, heightMm: 560 });
+    expect(backsplashPreset('north', l, []).heightMm).toBe(610);
+  });
+});

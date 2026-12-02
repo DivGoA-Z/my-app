@@ -77,3 +77,27 @@ export function patchVisibleSqM(p: SurfacePatch, layout: RoomLayout, cabinets: P
 export function patchSurfaces(): SurfacePatch['surface'][] {
   return ['floor', 'ceiling', ...WALLS];
 }
+
+// ---- Editing helpers (the Surfaces panel) ----
+
+export function surfaceLengthMm(surface: WallOrientation, dims: { widthMm: number; depthMm: number }): number {
+  return surface === 'north' || surface === 'south' ? dims.widthMm : dims.depthMm;
+}
+
+// Stored x on a wall is from the wall's START; people measure from the
+// LEFT corner as they face it (the start on north/east, the end on
+// south/west). The same conversion both ways.
+export function wallXFromLeft(surface: WallOrientation, fromLeftMm: number, widthMm: number, dims: { widthMm: number; depthMm: number }): number {
+  return surface === 'north' || surface === 'east' ? fromLeftMm : surfaceLengthMm(surface, dims) - fromLeftMm - widthMm;
+}
+
+const COUNTER_TOP_MM = 890; // a base unit's 850 plus the 40 mm slab
+const DEFAULT_WALL_UNIT_BOTTOM_MM = 1500;
+
+// "Backsplash": the whole wall, from the counter top up to the lowest wall
+// cabinet on it (or 1,500 mm if it has none).
+export function backsplashPreset(surface: WallOrientation, layout: RoomLayout, cabinets: PlacedCabinetItem[]): { fromLeftMm: number; yMm: number; widthMm: number; heightMm: number } {
+  const uppers = computeWallElevationItems(surface, layout, cabinets, []).filter((i) => i.kind === 'cabinet' && i.bottomMm > 1000);
+  const top = uppers.length ? Math.min(...uppers.map((i) => i.bottomMm)) : DEFAULT_WALL_UNIT_BOTTOM_MM;
+  return { fromLeftMm: 0, yMm: COUNTER_TOP_MM, widthMm: surfaceLengthMm(surface, layout.dimensions), heightMm: Math.max(100, top - COUNTER_TOP_MM) };
+}

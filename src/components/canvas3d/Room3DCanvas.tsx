@@ -1155,6 +1155,8 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
           {/* Wall view (§84): the room taken apart — only the chosen wall,
               no ceiling — like an elevation, not a camera across the room. */}
           <RoomWalls widthM={roomWidthM} depthM={roomDepthM} heightM={ceilingHeightM} only={wallView} hidden={wallView ? undefined : hiddenWalls} />
+          {/* §158: patches of another finish, just in front of their surface. */}
+          <SurfacePatchMeshes widthM={roomWidthM} depthM={roomDepthM} heightM={ceilingHeightM} only={wallView} hidden={wallView ? undefined : hiddenWalls} ceiling={!drawingView} />
 
           {!drawingView && <RoomCeiling widthM={roomWidthM} depthM={roomDepthM} heightM={ceilingHeightM} />}
 
@@ -1919,6 +1921,80 @@ function RoomWalls({ widthM, depthM, heightM, only, hidden }: RoomWallsProps) {
               />
             ))}
           </group>
+        );
+      })}
+    </>
+  );
+}
+
+// §158: each patch as a thin finished layer just in front of its surface
+// (2 mm in from a wall's inside face, above the floor, below the
+// ceiling), cut around a wall's doors and windows by the same
+// wallSegments the walls use. Hidden with its wall (open side, Hide
+// walls, wall view of another wall).
+function SurfacePatchMeshes({
+  widthM,
+  depthM,
+  heightM,
+  only,
+  hidden,
+  ceiling,
+}: {
+  widthM: number;
+  depthM: number;
+  heightM: number;
+  only?: WallOrientation;
+  hidden?: WallOrientation[];
+  ceiling: boolean;
+}) {
+  const layout = useLayoutStore((state) => state.currentLayout);
+  const patches = layout?.surfacePatches ?? [];
+  if (!layout || patches.length === 0) return null;
+  const inside = WALL_THICKNESS_M / 2 + 0.002;
+  return (
+    <>
+      {patches.map((p) => {
+        const w = mmToWorld(p.widthMm);
+        const h = mmToWorld(p.heightMm);
+        const cx = mmToWorld(p.xMm + p.widthMm / 2);
+        const cy = mmToWorld(p.yMm + p.heightMm / 2);
+        if (p.surface === 'floor') {
+          if (only) return null;
+          return (
+            <FinishedSurface key={p.id} finishId={p.finishId} tint={p.colorOverride} tiling={p.tiling} widthM={w} heightM={h} position={[cx, 0.002, cy]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[w, h]} />
+            </FinishedSurface>
+          );
+        }
+        if (p.surface === 'ceiling') {
+          if (only || !ceiling) return null;
+          return (
+            <FinishedSurface key={p.id} finishId={p.finishId} tint={p.colorOverride} tiling={p.tiling} widthM={w} heightM={h} position={[cx, heightM - 0.002, cy]} rotation={[Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[w, h]} />
+            </FinishedSurface>
+          );
+        }
+        const o = p.surface;
+        const wall = layout.walls.find((x) => x.orientation === o);
+        if (wall?.open || hidden?.includes(o) || (only && only !== o)) return null;
+        const holes = wallOpenings(wall).map((op) => ({ ...op, offsetMm: op.offsetMm - p.xMm, sillMm: op.sillMm - p.yMm }));
+        const rot: [number, number, number] = o === 'north' ? [0, 0, 0] : o === 'south' ? [0, Math.PI, 0] : o === 'west' ? [0, Math.PI / 2, 0] : [0, -Math.PI / 2, 0];
+        return (
+          <Fragment key={p.id}>
+            {wallSegments(p.widthMm, p.heightMm, holes).map((seg, i) => {
+              const along = mmToWorld(p.xMm + seg.alongMm + seg.widthMm / 2);
+              const up = mmToWorld(p.yMm + seg.bottomMm + seg.heightMm / 2);
+              const sw = mmToWorld(seg.widthMm);
+              const sh = mmToWorld(seg.heightMm);
+              const pos: [number, number, number] =
+                o === 'north' ? [along, up, inside] : o === 'south' ? [along, up, depthM - inside] : o === 'west' ? [inside, up, along] : [widthM - inside, up, along];
+              return (
+                <FinishedSurface key={i} finishId={p.finishId} tint={p.colorOverride} tiling={p.tiling} widthM={sw} heightM={sh} position={pos} rotation={rot}>
+                  <planeGeometry args={[sw, sh]} />
+                </FinishedSurface>
+              );
+            })}
+          </Fragment>
         );
       })}
     </>

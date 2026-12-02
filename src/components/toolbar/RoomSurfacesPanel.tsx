@@ -26,6 +26,7 @@ import { Checkbox } from '../ui/checkbox';
 import type { RoomSurface } from '../../types/finish';
 import type { SurfaceTiling } from '../../lib/tiling';
 import { SurfaceFinishPicker } from './SurfaceFinishPicker';
+import { SurfacePatchesPanel } from './SurfacePatchesPanel';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 
@@ -148,6 +149,8 @@ export function RoomSurfacesPanel() {
         onColorChange={(hex) => updateRoomSurfaces({ countertopColorOverride: hex ?? null })}
         onPriceCountertopChange={(priceCountertop) => updateRoomSurfaces({ priceCountertop })}
       />
+
+      <SurfacePatchesPanel />
 
       <p className="border-t border-border pt-2 text-xs text-muted-foreground">
         Areas update as you move cabinets. "Blocked" is area taken up by pillars and shafts —

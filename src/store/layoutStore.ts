@@ -25,6 +25,7 @@ import type {
   RoomLayout,
   RoomDimensions,
   Obstacle,
+  SurfacePatch,
   Wall,
   WallOrientation,
 } from '../types/layout';
@@ -313,6 +314,8 @@ interface LayoutStore {
   ) => void;
   // §146: build or remove a wall on one side of the room.
   setWallOpen: (orientation: WallOrientation, open: boolean) => void;
+  // §158: the design's patches of another finish, replaced as a list.
+  setSurfacePatches: (patches: SurfacePatch[]) => void;
   setCabinets: (cabinets: PlacedCabinetItem[]) => void;
   setObstacles: (obstacles: Obstacle[]) => void;
   setAppliances: (appliances: PlacedApplianceItem[]) => void;
@@ -686,6 +689,13 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
             },
           }
         : {}
+    );
+  },
+
+  setSurfacePatches: (patches) => {
+    noteDesignEdit('setSurfacePatches');
+    set((state) =>
+      state.currentLayout ? { currentLayout: { ...state.currentLayout, surfacePatches: patches, updatedAt: new Date().toISOString() } } : {}
     );
   },
 
