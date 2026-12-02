@@ -136,3 +136,27 @@ export function wallCabinetsAbove(args: {
   }
   return { wall, created, skipped };
 }
+
+// Every wall at once (§157): for each wall with base units against it, the
+// same as wallCabinetsAbove from its first base unit, each wall seeing the
+// units the previous walls added (so a corner isn't filled twice).
+export function wallCabinetsAboveAllRuns(args: Omit<Parameters<typeof wallCabinetsAbove>[0], 'from'>): WallRunResult & { walls: WallOrientation[] } {
+  const { cabinets, layout } = args;
+  const roomW = layout.dimensions.widthMm;
+  const roomD = layout.dimensions.depthMm;
+  const created: PlacedCabinetItem[] = [];
+  const skipped: WallRunResult['skipped'] = [];
+  const walls: WallOrientation[] = [];
+  for (const wall of ['north', 'east', 'south', 'west'] as WallOrientation[]) {
+    const from = cabinets.find(
+      (c) => sizeGroup(c.moduleType) === 'base' && touchesFloor(c.elevationMm) && backWall(c.rotationDeg) === wall && isAgainstWall(wall, currentFootprintRect(c), roomW, roomD)
+    );
+    if (!from) continue;
+    const r = wallCabinetsAbove({ ...args, from, cabinets: [...cabinets, ...created] });
+    if (!r.wall) continue;
+    walls.push(wall);
+    created.push(...r.created);
+    skipped.push(...r.skipped);
+  }
+  return { wall: walls[0] ?? null, walls, created, skipped };
+}

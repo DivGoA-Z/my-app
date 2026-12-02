@@ -136,6 +136,9 @@ export function CabinetInspector({ onOpenDesigner }: { onOpenDesigner?: (cabinet
         </QuickAction>
       </div>
 
+      {/* §157: right under the quick actions, where it's seen. */}
+      <WallRunControl cabinet={cabinet} />
+
       <FinishPicker cabinet={cabinet} />
 
       {/* Front (structure) sits under Finish (appearance) deliberately:
@@ -144,7 +147,6 @@ export function CabinetInspector({ onOpenDesigner }: { onOpenDesigner?: (cabinet
       <CornerInsideControl cabinet={cabinet} />
       <FrontPicker cabinet={cabinet} />
       <CornerPanelControl cabinet={cabinet} />
-      <WallRunControl cabinet={cabinet} />
 
       <div className="flex flex-col gap-2 border-t border-border pt-4">
         <span className="text-[13px] font-semibold">Size</span>

@@ -9077,3 +9077,26 @@ cascades to their layouts AND quotes, so the line is drawn at the quote.
 **Tested:** a screen test (no Delete for a quoted customer; for one with
 no quote: confirm, call, card gone); full suite. The trigger isn't run
 against a real database here.
+
+## 157. Copy-to-wall where it's seen; a Corner filter in the Cabinets panel
+
+**Why.** The user: show "duplicate base cabinets to top cabinets on front
+somewhere"; "corner filter only".
+
+**What.**
+- The Cabinets panel has **Wall cabinets above all base runs** at the
+  top (`WallRunControl` with no cabinet →
+  `wallCabinetsAboveAllRuns`):
+  - one bottom-height question (1,500 mm offered) for every wall with
+    base units against it;
+  - each wall sees the units the previous walls added, so a corner isn't
+    filled twice, and running it twice adds nothing.
+- On a selected base unit, "Add wall cabinets above this run" moved from
+  the bottom of the inspector to right under the quick actions.
+- A **Corner** chip in the Cabinets panel filters to the corner unit
+  types plus anything named "corner" (the Wall Corner Unit is a wall
+  cabinet). It's added only when the catalogue has a corner unit and no
+  category is already called Corner.
+
+**Tested:** the all-walls copy (two walls, then idempotent); full suite.
+Not seen in a browser.

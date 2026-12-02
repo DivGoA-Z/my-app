@@ -31,6 +31,7 @@ import { useFitCornerPanel } from '../../hooks/useFitCornerPanel';
 import { effectiveStyleDefaults, withStyleDefaults } from '../../lib/styleDefaults';
 import type { CatalogItem } from '../../types/Catalog';
 import type { PlacedCabinetItem } from '../../types/cabinet';
+import { WallRunControl } from '../inspector/WallRunControl';
 
 // Mirrors the fallback used in App.tsx — only matters before any
 // project/layout has loaded.
@@ -94,7 +95,9 @@ export function CabinetToolbar({ onManageInventory }: CabinetToolbarProps) {
   // Search and a category filter over picture tiles (§85).
   const q = query.trim().toLowerCase();
   const shown = cabinetCatalog.filter(
-    (c) => (category === 'All' || c.category === category) && (!q || c.label.toLowerCase().includes(q) || c.category.toLowerCase().includes(q))
+    (c) =>
+      (category === 'All' || (category === CORNER_CHIP ? isCornerItem(c) : c.category === category)) &&
+      (!q || c.label.toLowerCase().includes(q) || c.category.toLowerCase().includes(q))
   );
 
   return (
@@ -102,7 +105,15 @@ export function CabinetToolbar({ onManageInventory }: CabinetToolbarProps) {
       <div className="flex items-center gap-2">
         <SearchBox value={query} onChange={setQuery} placeholder="Search cabinets" />
       </div>
-      {categories.length > 1 && <Chips options={['All', ...categories.map(([c]) => c)]} value={category} onChange={setCategory} />}
+      {/* §157: every base run copied up to the wall, from here. */}
+      <WallRunControl />
+      {categories.length > 1 && (
+        <Chips
+          options={['All', ...(cabinetCatalog.some(isCornerItem) && !categories.some(([c]) => c === CORNER_CHIP) ? [CORNER_CHIP] : []), ...categories.map(([c]) => c)]}
+          value={category}
+          onChange={setCategory}
+        />
+      )}
 
       {isInventoryLoading && (
         <div className="grid grid-cols-2 gap-2.5">
@@ -156,6 +167,14 @@ export function CabinetToolbar({ onManageInventory }: CabinetToolbarProps) {
       </Button>
     </div>
   );
+}
+
+// §157: a "Corner" filter across categories: the corner unit types, plus
+// anything named a corner (the Wall Corner Unit is a wall cabinet).
+const CORNER_CHIP = 'Corner';
+const CORNER_TYPES = ['corner-blind', 'corner-magic', 'corner-carousel'];
+function isCornerItem(c: CatalogItem): boolean {
+  return CORNER_TYPES.includes(c.moduleType) || /corner/i.test(c.label);
 }
 
 function groupByCategory(items: CatalogItem[]): [string, CatalogItem[]][] {

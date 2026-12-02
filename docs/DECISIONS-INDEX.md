@@ -434,3 +434,4 @@ and bug stories. Open the matching `§` there when you work in that area.
 **§154** BUILT_IN_PROMPT = Photographic v2 (the tested winner); other saved prompts removed by the user on the Prompts page.
 **§155** Design agent: own tool, local MCP server, test set from existing designs (user). cabinetFromCatalog shared by toolbar and agent; fill_run lays catalogue modules along a wall from a left offset, code does rotation/position, stops with a reason on overflow, clash or a covered window.
 **§156** Delete customer (card …) only when they have no frozen quote; removes their AI images, layouts cascade. A trigger (refuse_delete_quoted_customer) refuses deleting a quoted customer in the database too.
+**§157** Cabinets panel: "Wall cabinets above all base runs" (every wall at once, wallCabinetsAboveAllRuns) and a Corner filter chip; the per-run copy moved under the inspector quick actions.

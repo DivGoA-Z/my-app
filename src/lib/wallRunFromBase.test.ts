@@ -49,3 +49,16 @@ describe('add wall cabinets above a base run (§150)', () => {
     expect([u.rotationDeg, u.x + u.widthMm / 2, u.y + u.depthMm / 2]).toEqual([270, 150, 1300]);
   });
 });
+
+describe('every wall at once (§157)', () => {
+  it('adds wall units over each wall run, and a second run adds nothing', async () => {
+    const { wallCabinetsAboveAllRuns } = await import('./wallRunFromBase');
+    // North run of 3 + one base unit on the west wall (front facing east).
+    const cabs = [...run(), cabinet('base-cabinet', 600, 600, 850, { id: 'w', x: 0, y: 1200, elevationMm: 0, rotationDeg: 270 })];
+    const first = wallCabinetsAboveAllRuns({ cabinets: cabs, appliances: [], obstacles: [], layout: room(), standard: DEFAULT_STANDARD_SIZES, bottomMm: 1500, newId: ids });
+    expect(first.walls).toEqual(['north', 'west']);
+    expect(first.created).toHaveLength(4);
+    const second = wallCabinetsAboveAllRuns({ cabinets: [...cabs, ...first.created], appliances: [], obstacles: [], layout: room(), standard: DEFAULT_STANDARD_SIZES, bottomMm: 1500, newId: ids });
+    expect(second.created).toEqual([]);
+  });
+});
