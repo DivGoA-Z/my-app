@@ -55,6 +55,26 @@ export interface Wall {
   open?: boolean;
 }
 
+// §158: a rectangle of ANOTHER finish on a wall, the floor or the ceiling
+// (a backsplash band, a feature panel, a floor inlay). On a wall, x runs
+// from the wall's START (low x or y, the same frame as an opening's
+// offsetMm) and y up from the floor; on the floor or ceiling, x and y are
+// room mm. Stored in layouts.surface_patches (jsonb).
+export type PatchSurface = 'floor' | 'ceiling' | WallOrientation;
+export interface SurfacePatch {
+  id: string;
+  surface: PatchSurface;
+  xMm: number;
+  yMm: number;
+  widthMm: number;
+  heightMm: number;
+  finishId: string;
+  colorOverride?: string | null;
+  tiling?: SurfaceTiling | null;
+  // The designer's own name for it ("Backsplash"), shown on the quote.
+  label?: string;
+}
+
 export type ObstacleType = 'pillar' | 'shaft' | 'exposed-pipe' | 'electrical-panel';
 
 // Single source of truth for display labels — ObstacleToolbar,
@@ -167,6 +187,8 @@ export interface RoomLayout {
   name: string;              // e.g. "Kitchen - Ground Floor"
   dimensions: RoomDimensions;
   walls: Wall[];
+  // §158: patches of another finish on walls, floor or ceiling.
+  surfacePatches?: SurfacePatch[];
   obstacles: Obstacle[];
   cameras: CameraNode[];      // Phase 2 bridge — saved 360° viewpoint nodes, see types/Camera.ts
   // Placed light fixtures (types/fixture.ts). Same array-on-the-layout

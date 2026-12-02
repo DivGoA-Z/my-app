@@ -13,7 +13,7 @@ import type { StyleDefaults } from './styleDefaults';
 import { sanitizeOtherRates, type OtherRate } from '../types/rates';
 import { supabase } from './Supabaseclient';
 import type { CustomerProject, LeadStatus, LostReason } from '../types/customer';
-import type { RoomLayout, Wall, WallOrientation, Obstacle } from '../types/layout';
+import type { RoomLayout, SurfacePatch, Wall, WallOrientation, Obstacle } from '../types/layout';
 import type { PlacedCabinetItem } from '../types/cabinet';
 import type { PlacedApplianceItem } from '../types/appliance';
 import type { CameraNode } from '../types/Camera';
@@ -84,6 +84,8 @@ interface LayoutRow {
   ceiling_color_override?: string | null;
   // §122 — the floor laid as tiles; NULL = as the finish is.
   floor_tiling?: SurfaceTiling | null;
+  // §158 — patches of another finish; absent until schema.sql is re-run.
+  surface_patches?: SurfacePatch[] | null;
   // §123 — NULL = charged (as before this existed).
   price_surfaces?: boolean | null;
   // §130 — {kind, value}; NULL = no discount.
@@ -190,6 +192,9 @@ function layoutToRow(
     ...(layout.floorColorOverride !== undefined ? { floor_color_override: layout.floorColorOverride } : {}),
     ...(layout.ceilingColorOverride !== undefined ? { ceiling_color_override: layout.ceilingColorOverride } : {}),
     ...(layout.floorTiling !== undefined ? { floor_tiling: layout.floorTiling } : {}),
+    // Only written once a design has had a patch, so a database without
+    // the column still saves every other design (§158).
+    ...(layout.surfacePatches !== undefined ? { surface_patches: layout.surfacePatches } : {}),
     ...(layout.priceSurfaces !== undefined ? { price_surfaces: layout.priceSurfaces } : {}),
     ...(layout.discount !== undefined ? { discount: layout.discount } : {}),
     price_countertop: layout.priceCountertop ?? null,
@@ -238,6 +243,7 @@ function rowToLayout(row: LayoutRow): RoomLayout {
     floorColorOverride: row.floor_color_override ?? undefined,
     ceilingColorOverride: row.ceiling_color_override ?? undefined,
     floorTiling: row.floor_tiling ?? undefined,
+    surfacePatches: row.surface_patches ?? undefined,
     priceSurfaces: row.price_surfaces ?? undefined,
     discount: row.discount ?? undefined,
     // Same reasoning as priceElectrical — "is the countertop charged?"

@@ -1398,6 +1398,8 @@ alter table public.layouts add column if not exists ceiling_color_override text;
 -- groutMm, groutColor}; a wall's lives in the walls JSONB. NULL = as the
 -- finish is.
 alter table public.layouts add column if not exists floor_tiling jsonb;
+-- §158: patches of another finish on walls, floor or ceiling. NULL = none.
+alter table public.layouts add column if not exists surface_patches jsonb;
 -- Whether floor/wall/ceiling finishes are charged on the quote (§123).
 -- NULL = charged, as every kitchen was before this column existed.
 alter table public.layouts add column if not exists price_surfaces boolean;

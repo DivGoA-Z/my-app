@@ -41,6 +41,7 @@ import { effectiveConstruction, physicalCabinets } from './physicalDepth';
 import type { ConstructionSettings } from '../types/construction';
 import { cabinetCutParts, edgeBandMm, loosePartsCut, partAreaSqM, type CutPart } from './cutList';
 import { wallOpenings } from './openSides';
+import { patchExists, patchVisibleSqM } from './surfacePatches';
 
 export interface BOMLineItem {
   cabinetId: string;
@@ -898,7 +899,25 @@ function buildSurfaceLineItems(
   appliances: PlacedApplianceItem[],
   finishes: SurfaceFinish[]
 ): SurfaceLineItem[] {
-  const areas = computeRoomSurfaceAreas(layout, cabinets, appliances);
+  const rawAreas = computeRoomSurfaceAreas(layout, cabinets, appliances);
+  // §158: a patch's visible area is charged at the patch's finish and
+  // taken off its surface's own exposed area (never charged twice).
+  const patches = (layout.surfacePatches ?? []).filter((p) => patchExists(p, layout));
+  const patchSqM = new Map(patches.map((p) => [p.id, patchVisibleSqM(p, layout, cabinets, appliances)]));
+  const takenOff = (surface: string, a: SurfaceAreaBreakdown): SurfaceAreaBreakdown => {
+    const minus = patches.filter((p) => p.surface === surface).reduce((sum, p) => sum + (patchSqM.get(p.id) ?? 0), 0);
+    return { ...a, exposedSqM: Math.max(0, a.exposedSqM - minus) };
+  };
+  const areas = {
+    floor: takenOff('floor', rawAreas.floor),
+    ceiling: takenOff('ceiling', rawAreas.ceiling),
+    walls: {
+      north: takenOff('north', rawAreas.walls.north),
+      east: takenOff('east', rawAreas.walls.east),
+      south: takenOff('south', rawAreas.walls.south),
+      west: takenOff('west', rawAreas.walls.west),
+    },
+  };
 
   const line = (
     surface: string,
@@ -942,6 +961,26 @@ function buildSurfaceLineItems(
     ...layout.walls.filter((wall) => !wall.open).map((wall) =>
       line(WALL_LABELS[wall.orientation], areas.walls[wall.orientation], wall.finishId, wall.concealedFinishId)
     ),
+    // §158: each patch on its own line.
+    ...patches.map((p): SurfaceLineItem | null => {
+      const finish = findFinish(finishes, p.finishId);
+      if (!finish) return null;
+      const sqm = patchSqM.get(p.id) ?? 0;
+      const where = p.surface === 'floor' ? 'Floor' : p.surface === 'ceiling' ? 'Ceiling' : WALL_LABELS[p.surface];
+      const cost = sqm * finish.pricePerSqM;
+      return {
+        surface: `${where} · ${p.label?.trim() || 'Patch'}`,
+        exposedFinish: describeFinish(finish),
+        exposedSqM: sqm,
+        exposedCost: cost,
+        concealedFinish: null,
+        concealedSqM: 0,
+        concealedCost: 0,
+        occupiedSqM: 0,
+        voidSqM: 0,
+        lineTotal: cost,
+      };
+    }),
   ];
 
   return rows.filter((row): row is SurfaceLineItem => row !== null);
