@@ -117,7 +117,7 @@ Give the workshop the cutting list for the quote version the customer approved.
 
 ### 16. how do I delete a customer
 
-Customers can't be deleted. To take one off the board, move them to **Lost**: card **…** → **Move to** → **Lost**, and give a reason. They stay under the **Lost (n)** filter for your records. To correct their details instead, use **…** → **Edit details**.
+Only a customer who has never been sent a quote (a test lead or a duplicate): card **…** → **Delete customer**, then confirm. Their details, design and AI images are deleted for good. A customer with a frozen quote can't be deleted: move them to **Lost** instead (card **…** → **Move to** → **Lost**, with a reason); they stay under the **Lost (n)** filter. To correct details, use **…** → **Edit details**.
 
 ### 17. I typed the wrong phone number for a customer, how to edit
 

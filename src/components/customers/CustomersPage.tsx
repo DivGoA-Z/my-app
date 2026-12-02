@@ -90,10 +90,11 @@ interface CardMenuProps {
   onNotes: (c: CustomerProject) => void;
   onEdit: (c: CustomerProject) => void;
   onPanorama: (cam: CameraNode) => void;
+  onDelete: (c: CustomerProject) => void;
 }
 
 // Every card action in one menu, so nothing needs drag or hover.
-function CardMenu({ c, history, views, onOpenDesign, onOpenCutList, moveTo, onSetDate, onNotes, onEdit, onPanorama }: CardMenuProps) {
+function CardMenu({ c, history, views, onOpenDesign, onOpenCutList, moveTo, onSetDate, onNotes, onEdit, onPanorama, onDelete }: CardMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -161,6 +162,16 @@ function CardMenu({ c, history, views, onOpenDesign, onOpenCutList, moveTo, onSe
             </DropdownMenuLabel>
           ))
         )}
+        {/* §156: only for a customer never sent a quote (a test lead, a
+            duplicate); the database refuses the rest too. */}
+        {history.length === 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="h-10 text-destructive focus:text-destructive" onSelect={() => onDelete(c)}>
+              Delete customer
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -183,7 +194,7 @@ export function CustomersPage({
   onOpenCutList?: (projectId: string) => void;
 }) {
   const { customers, setCustomers, isLoading, error, quoteHistories, panoramas } = useCustomerList();
-  const { changeStage, saveInstallDate, saveNotes } = usePipelineActions(customers, setCustomers);
+  const { changeStage, saveInstallDate, saveNotes, removeCustomer } = usePipelineActions(customers, setCustomers);
   const [query, setQuery] = useState('');
   const [view, setView] = useState<View>('board');
   const [filter, setFilter] = useState<Filter>('all');
@@ -351,7 +362,7 @@ export function CustomersPage({
                               <span className="block truncate text-[15px] font-semibold">{c.clientName}</span>
                               <span className="block truncate text-[13px] text-muted-foreground">{c.locality || '—'}</span>
                             </button>
-                            <CardMenu c={c} history={quoteHistories[c.id] ?? []} views={panoramas[c.id] ?? []} onOpenDesign={onOpenDesign} onOpenCutList={onOpenCutList} moveTo={moveTo} onSetDate={setDating} onNotes={setNoting} onEdit={setEditingDetails} onPanorama={setPanorama} />
+                            <CardMenu c={c} history={quoteHistories[c.id] ?? []} views={panoramas[c.id] ?? []} onOpenDesign={onOpenDesign} onOpenCutList={onOpenCutList} moveTo={moveTo} onSetDate={setDating} onNotes={setNoting} onEdit={setEditingDetails} onPanorama={setPanorama} onDelete={removeCustomer} />
                           </div>
                           <NotesPreview c={c} onOpen={() => setNoting(c)} />
                           <div className="flex items-center justify-between gap-2 pt-1">
@@ -404,7 +415,7 @@ export function CustomersPage({
                     <StagePill status={c.status} />
                     {c.quoteTotal != null && <span className="shrink-0 text-sm font-bold">{INR.format(c.quoteTotal)}</span>}
                   </div>
-                  <CardMenu c={c} history={quoteHistories[c.id] ?? []} views={panoramas[c.id] ?? []} onOpenDesign={onOpenDesign} onOpenCutList={onOpenCutList} moveTo={moveTo} onSetDate={setDating} onNotes={setNoting} onEdit={setEditingDetails} onPanorama={setPanorama} />
+                  <CardMenu c={c} history={quoteHistories[c.id] ?? []} views={panoramas[c.id] ?? []} onOpenDesign={onOpenDesign} onOpenCutList={onOpenCutList} moveTo={moveTo} onSetDate={setDating} onNotes={setNoting} onEdit={setEditingDetails} onPanorama={setPanorama} onDelete={removeCustomer} />
                 </article>
               );
             })}

@@ -9049,3 +9049,31 @@ height and each stop reason.
 **Next:** `run_checks`, `price`, `list_catalogue`, `create_room`,
 `place_appliance` as pure wrappers; then the MCP server and a brief
 extracted from existing designs.
+
+## 156. A customer with no frozen quote can be deleted
+
+**Why.** The user: "there is no option to delete a lead?" There wasn't;
+the guide said use Lost. The one recorded "no delete" is about QUOTES
+(§2: what you quoted someone must survive). But deleting a customer
+cascades to their layouts AND quotes, so the line is drawn at the quote.
+
+**What.**
+- Card **…** → **Delete customer**, shown only when the customer has no
+  frozen quote. It asks first ("deleted for good"), removes the card at
+  once and restores it if the delete fails.
+- `deleteCustomer` (`lib/customers.ts`):
+  - refuses if a quote exists;
+  - removes the customer's AI images (`design_renders` rows and their
+    files in `renders`), which nothing else points at;
+  - deletes the `projects` row (layouts cascade).
+  - Panorama files aren't removed.
+- **The database refuses it too:** the `refuse_delete_quoted_customer`
+  trigger, before delete on `projects`, raises when the customer has a
+  quote. Only a direct delete is checked (`pg_trigger_depth() = 1`).
+  `seed_demo_business` deletes its quotes first, so the demo reset still
+  works. Needs `schema.sql` re-run.
+- Help guide and the chatbot's Q&A answer updated (still 100).
+
+**Tested:** a screen test (no Delete for a quoted customer; for one with
+no quote: confirm, call, card gone); full suite. The trigger isn't run
+against a real database here.

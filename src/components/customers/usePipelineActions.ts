@@ -5,7 +5,8 @@
 // dashboard used, shared by Home and Customers.
 
 import { toast } from 'sonner';
-import { setInstallDate, updateCustomerStatus, type StatusChange, updateCustomerNotes } from '../../lib/customers';
+import { deleteCustomer, setInstallDate, updateCustomerStatus, type StatusChange, updateCustomerNotes } from '../../lib/customers';
+import { confirmDialog } from '../../store/confirmDialogStore';
 import type { CustomerProject } from '../../types/customer';
 import { STAGE_META } from '../../lib/pipeline';
 
@@ -58,5 +59,24 @@ export function usePipelineActions(customers: CustomerProject[], setCustomers: S
     }
   }
 
-  return { changeStage, saveInstallDate, saveNotes };
+  // §156: only offered for a customer with no frozen quote.
+  async function removeCustomer(customer: CustomerProject) {
+    const ok = await confirmDialog({
+      title: `Delete ${customer.clientName}?`,
+      description: 'Their details, their design and their AI images are deleted for good. This can’t be undone. (A customer who was sent a quote can only be marked as lost.)',
+      confirmLabel: 'Delete customer',
+    });
+    if (!ok) return;
+    const previous = customers;
+    setCustomers((prev) => prev.filter((c) => c.id !== customer.id));
+    try {
+      await deleteCustomer(customer.id);
+      toast.success(`${customer.clientName} deleted`);
+    } catch (err) {
+      setCustomers(previous);
+      toast.error("Couldn't delete the customer", { description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
+  return { changeStage, saveInstallDate, saveNotes, removeCustomer };
 }

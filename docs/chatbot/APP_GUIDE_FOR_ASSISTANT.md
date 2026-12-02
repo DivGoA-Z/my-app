@@ -254,7 +254,7 @@ On a phone: the tools are a strip at the bottom of the editor and their panels s
 
 ## 12. What the app can't do (and what to do instead)
 
-- **Delete a customer:** not available. Use **Move to → Lost** to take them off the board. (Their details can be corrected with **Edit details**.)
+- **Delete a customer:** card **…** → **Delete customer**, only for a customer who has never been sent a quote (a test lead or a duplicate). It asks first, then deletes their details, design and AI images for good. A customer with a frozen quote can't be deleted: use **Move to → Lost**. (Details can be corrected with **Edit details**.)
 - **Copy a whole kitchen to another customer:** not available. Rebuild the design; **Style** and the default catalogue make it quick.
 - **Select several items at once (multi-select):** not available. Use **Style** to change finishes for many cabinets at once, or **Copy these panels to every \<type\>** in the Cabinet Designer.
 - **Add GST to the quote automatically:** not built in.

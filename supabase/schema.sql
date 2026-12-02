@@ -182,6 +182,20 @@ alter table public.projects drop constraint if exists projects_lost_reason_check
 alter table public.projects add constraint projects_lost_reason_check
   check (lost_reason is null or lost_reason in ('price', 'went-elsewhere', 'postponed', 'other'));
 
+-- §156: a customer who has been sent a quote can't be deleted: their
+-- layouts and QUOTES cascade with them, and the record of what was quoted
+-- must survive (§2). Only a direct delete is checked (pg_trigger_depth()
+-- = 1), so the demo reset, which removes its quotes first, still works.
+create or replace function public.refuse_delete_quoted_customer() returns trigger
+language plpgsql as $$
+begin
+  if pg_trigger_depth() = 1 and exists (select 1 from public.quotes where project_id = old.id) then
+    raise exception 'This customer has a frozen quote, so they can''t be deleted. Mark them as lost instead.';
+  end if;
+  return old;
+end;
+$$;
+
 create table if not exists public.layouts (
   id text primary key,
   project_id text not null references public.projects(id) on delete cascade,
@@ -2684,3 +2698,8 @@ begin
 end $$;
 revoke execute on function public.seed_demo_business(text, text, text[], text[]) from public, anon, authenticated;
 revoke execute on function public.demo_rename_ids(jsonb) from public, anon, authenticated;
+
+-- §156 (function defined above public.layouts): attach once quotes exists.
+drop trigger if exists refuse_delete_quoted_customer on public.projects;
+create trigger refuse_delete_quoted_customer before delete on public.projects
+  for each row execute function public.refuse_delete_quoted_customer();

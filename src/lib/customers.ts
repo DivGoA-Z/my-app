@@ -147,3 +147,23 @@ export async function updateCustomerDetails(id: string, d: CustomerDetails): Pro
   if (error) throw new Error(`Failed to save the details: ${error.message}`);
   if (!data || data.length === 0) throw new Error('Not saved: this customer may belong to another business.');
 }
+
+// §156: delete a customer who has NO frozen quote (a test lead, a
+// duplicate). Their designs go with them (layouts cascade), and their AI
+// images (rows and files) are removed first, since nothing else points at
+// them. A customer with a quote is refused here AND by the database
+// (refuse_delete_quoted_customer), which also covers a stale screen.
+export async function deleteCustomer(id: string): Promise<void> {
+  const { data: quotes, error: quoteError } = await supabase.from('quotes').select('id').eq('project_id', id).limit(1);
+  if (quoteError) throw new Error(`Couldn't check for quotes: ${quoteError.message}`);
+  if (quotes && quotes.length > 0) throw new Error('This customer has a frozen quote, so they can’t be deleted. Mark them as lost instead.');
+
+  const { data: renders } = await supabase.from('design_renders').select('id, image_path').eq('project_id', id);
+  const paths = (renders ?? []).map((r: { image_path: string }) => r.image_path).filter(Boolean);
+  if (paths.length) await supabase.storage.from('renders').remove(paths);
+  if (renders?.length) await supabase.from('design_renders').delete().eq('project_id', id);
+
+  const { data, error } = await supabase.from('projects').delete().eq('id', id).select('id');
+  if (error) throw new Error(error.message.includes('frozen quote') ? 'This customer has a frozen quote, so they can’t be deleted. Mark them as lost instead.' : `Couldn't delete: ${error.message}`);
+  if (!data || data.length === 0) throw new Error('Not deleted: this customer may belong to another business.');
+}

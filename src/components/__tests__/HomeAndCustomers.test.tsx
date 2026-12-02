@@ -9,6 +9,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HomePage } from '../home/HomePage';
 import { CustomersPage } from '../customers/CustomersPage';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { resetStore } from '../../test/store';
 import { useAuthStore } from '../../store/authStore';
 import type { CustomerProject } from '../../types/customer';
@@ -17,6 +18,8 @@ const daysAgo = (d: number) => new Date(Date.now() - d * 86400000).toISOString()
 let rows: CustomerProject[] = [];
 const updateCustomerStatus = vi.fn(async () => new Date().toISOString());
 const updateCustomerNotes = vi.fn(async () => {});
+const deleteCustomer = vi.fn(async () => {});
+const quoteHistories: Record<string, unknown[]> = {};
 const createCustomer = vi.fn(async (input: { clientName: string; phone: string; notes?: string }) => ({
   id: 'new', address: '', locality: '', status: 'Lead' as const, createdAt: '', updatedAt: '', ...input,
 }));
@@ -27,8 +30,9 @@ vi.mock('../../lib/customers', () => ({
   setInstallDate: vi.fn(async () => {}),
   createCustomer: (...a: unknown[]) => createCustomer(...(a as [never])),
   updateCustomerNotes: (...a: unknown[]) => updateCustomerNotes(...(a as [])),
+  deleteCustomer: (...a: unknown[]) => deleteCustomer(...(a as [])),
 }));
-vi.mock('../../lib/quotes', () => ({ fetchAllQuoteHistoriesByProject: vi.fn(async () => ({})) }));
+vi.mock('../../lib/quotes', () => ({ fetchAllQuoteHistoriesByProject: vi.fn(async () => quoteHistories) }));
 vi.mock('../../lib/Persistence', () => ({ fetchCapturedPanoramasByProject: vi.fn(async () => ({})) }));
 vi.mock('../../lib/designFinishes', async (orig) => ({
   ...(await orig<typeof import('../../lib/designFinishes')>()),
@@ -138,5 +142,30 @@ describe('Production', () => {
     expect(updateCustomerStatus).toHaveBeenCalledWith('b', { status: 'In Production' });
     await user.click(screen.getAllByRole('button', { name: /Cutting list/ })[0]);
     expect(onOpenCutList).toHaveBeenCalled();
+  });
+});
+
+describe('Delete a customer (§156)', () => {
+  it('offered only for a customer with no frozen quote; asks first, then removes them', async () => {
+    const user = userEvent.setup();
+    resetStore();
+    rows = [customer('t', 'Lead'), customer('q', 'Quote Sent')];
+    quoteHistories.q = [{ id: 'v1', version: 1, sentAt: daysAgo(2), grandTotal: 90000 }];
+    render(
+      <>
+        <CustomersPage onOpenDesign={() => {}} />
+        <ConfirmDialog />
+      </>
+    );
+    await user.click((await screen.findAllByRole('button', { name: 'Actions for Customer q' }))[0]);
+    expect(screen.queryByRole('menuitem', { name: 'Delete customer' })).toBeNull();
+    await user.keyboard('{Escape}');
+
+    await user.click((await screen.findAllByRole('button', { name: 'Actions for Customer t' }))[0]);
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete customer' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete customer' }));
+    expect(deleteCustomer).toHaveBeenCalledWith('t');
+    expect(screen.queryAllByRole('button', { name: 'Actions for Customer t' })).toHaveLength(0);
+    delete quoteHistories.q;
   });
 });

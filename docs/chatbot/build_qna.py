@@ -41,7 +41,7 @@ QA = [
 ('B', 'customer said yes, what do I do in the app',
  '1. Move them to **Approved**: on **Customers**, drag the card to **Approved**, or use **…** → **Move to** → **Approved**.\n2. The job now appears on **Production**. From there you can **Set install date**, open the **Cutting list**, and press **Start production**.\n3. After fitting, press **Mark installed**.\n\nGive the workshop the cutting list for the quote version the customer approved.'),
 ('B', 'how do I delete a customer',
- "Customers can't be deleted. To take one off the board, move them to **Lost**: card **…** → **Move to** → **Lost**, and give a reason. They stay under the **Lost (n)** filter for your records. To correct their details instead, use **…** → **Edit details**."),
+ "Only a customer who has never been sent a quote (a test lead or a duplicate): card **…** → **Delete customer**, then confirm. Their details, design and AI images are deleted for good. A customer with a frozen quote can't be deleted: move them to **Lost** instead (card **…** → **Move to** → **Lost**, with a reason); they stay under the **Lost (n)** filter. To correct details, use **…** → **Edit details**."),
 ('B', 'I typed the wrong phone number for a customer, how to edit',
  "1. Go to **Customers**.\n2. Open the customer's card menu **…** → **Edit details**.\n3. Correct the **Name**, **Phone**, **Address** or **Locality**.\n4. Press **Save details**."),
 ('B', 'where do I write notes about the customer like budget',
