@@ -9309,3 +9309,51 @@ looking at the current data.
 **Tested:** `frontCode.test.ts` (codes, counts, hinge, kept fronts,
 mixed, blank finish, ids not in the sheet), the generator's own
 read-back; full suite. Not seen in a browser.
+
+## 163. Fitting a wall: fillers, then one custom width; the business's rules; standard sizes in run_checks
+
+The user's question: what if the space left doesn't match the units?
+Their answers: standard depth and height (uniform), widths vary;
+fillers up to 100 mm; custom widths 300–1,000 mm to begin with; set per
+business at onboarding and editable in Settings, with a default.
+
+- **`lib/fitWall.ts`**: makes up an exact length from catalogue widths,
+  in order: exact; catalogue widths plus a filler ≤ `fillerMaxMm`; else
+  an exact sub-run plus ONE unit made to a custom width within
+  `customWidthMinMm`–`customWidthMaxMm`, made from the nearest catalogue
+  unit and put at the end. Within a step: fewest units, then the smallest
+  filler or the custom width nearest a catalogue one.
+  - First version preferred the smallest filler over fewer units and gave
+    1200 + 800 + 450 + 20 for 2,470 mm; changed to 1200 + 1200 + 70
+    (fewer doors, less hardware; 70 mm is a normal filler). It also only
+    widened the fewest-unit combination, so 1,350 from {600, 1200} found
+    nothing; it now tries every exact sub-run (600 + a 750 custom unit).
+  - Code, not the model, does this (§155).
+- **`fit_run`** (agent tool): the agent names a set of catalogue units of
+  one level ("these drawer units") and a stretch; widths come from
+  fitWall; placed through `fill_run` (same checks). `fill_run` modules may
+  now be `{ id, widthMm }` for a custom width: depth and height stay the
+  catalogue's. The filler is a gap at the end of the run plus a loose
+  part (§48) for the cutting list and quote; the custom unit is reported
+  by id so the agent tells the designer.
+- **Rules per business**: `construction_settings.fit_rules` jsonb (NULL =
+  not set; defaults 100 / 300 / 1000 apply), `normalizeFitRules` for odd
+  stored values, `fitRulesProblem` refuses a filler over 300 mm (a gap),
+  a custom minimum under 100 or maximum over 1,500.
+  - **Settings → Fitting a wall** edits them.
+  - **Onboarding**: there's no onboarding screen (businesses are approved
+    by SQL, §106); the home page's **Getting started** list is where a new
+    business sets up, so it gains a fourth step, "Say how walls are
+    fitted" → Settings, done once saved. Rejected: an argument to
+    `approve_new_business()` (the owner would choose for the business).
+- **`run_checks` + standard sizes**: given the business's standard, every
+  placed cabinet off its depth × height is a `size` finding ("Use a
+  standard unit so the run lines up"); corners keep their own depth.
+- Not used by the editor's own buttons yet (Add wall cabinets above,
+  §150, still copies widths). Could be, later.
+
+**Tested:** `fitWall.test.ts` (exact, filler, custom, the business's
+limits, nothing fits, stored-rule repair), `designTools.test.ts`
+(fit_run exact/filler/custom/limits/levels; the size finding),
+`FitRulesCard.test.tsx` (defaults, save, refusal); full suite. Re-run
+`schema.sql` (fit_rules). Not seen in a browser.

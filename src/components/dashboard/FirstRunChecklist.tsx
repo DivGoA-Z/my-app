@@ -30,10 +30,13 @@ export interface FirstRunChecklistProps {
   isRatesDone: boolean;
   isCatalogueDone: boolean;
   isFirstCustomerDone: boolean;
+  // §163: the business has saved how a wall is fitted (Settings).
+  isFitRulesDone: boolean;
   // Rates moved to Settings (§70), so each step names its own target.
   onOpenRates: () => void;
   onOpenCatalogue: () => void;
   onAddLead: () => void;
+  onOpenSettings: () => void;
 }
 
 function dismissKey(businessId: string): string {
@@ -56,13 +59,15 @@ export function FirstRunChecklist({
   isRatesDone,
   isCatalogueDone,
   isFirstCustomerDone,
+  isFitRulesDone,
   onOpenRates,
   onOpenCatalogue,
   onAddLead,
+  onOpenSettings,
 }: FirstRunChecklistProps) {
   const [dismissed, setDismissed] = useState(() => readDismissed(businessId));
 
-  const allDone = isRatesDone && isCatalogueDone && isFirstCustomerDone;
+  const allDone = isRatesDone && isCatalogueDone && isFitRulesDone && isFirstCustomerDone;
   if (allDone || dismissed) return null;
 
   function dismiss() {
@@ -81,7 +86,7 @@ export function FirstRunChecklist({
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
           <h2 className="text-[17px] font-semibold">Getting started</h2>
-          <p className="text-[13px] text-muted-foreground">Three things worth doing before sending your first real quote.</p>
+          <p className="text-[13px] text-muted-foreground">Four things worth doing before sending your first real quote.</p>
         </div>
         <Button variant="ghost" size="touch" onClick={dismiss}>
           Skip
@@ -101,6 +106,13 @@ export function FirstRunChecklist({
         description="Upload your modules from Excel instead of typing them one at a time."
         actionLabel="Open catalogue"
         onAction={onOpenCatalogue}
+      />
+      <ChecklistStep
+        done={isFitRulesDone}
+        label="Say how walls are fitted"
+        description="The widest filler strip you'll use, and the widths your workshop will make a unit to."
+        actionLabel="Open settings"
+        onAction={onOpenSettings}
       />
       <ChecklistStep
         done={isFirstCustomerDone}

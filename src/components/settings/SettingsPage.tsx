@@ -17,6 +17,7 @@ import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
 import { useAuthStore } from '../../store/authStore';
 import { gstinProblem, normaliseGstin } from '../../lib/businessProfile';
+import { FitRulesCard } from './FitRulesCard';
 
 interface Draft {
   name: string;
@@ -180,6 +181,8 @@ export function SettingsPage() {
             </div>
           </div>
         </SectionCard>
+
+        <FitRulesCard />
 
         <SectionCard Icon={UserRound} title="Account" description="The login you're using on this device.">
           <div className="flex flex-wrap items-center justify-between gap-3">

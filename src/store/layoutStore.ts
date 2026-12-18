@@ -67,7 +67,8 @@ import {
   deleteFixtureCatalogItemsBulk,
 } from '../lib/fixtureCatalog';
 import { fetchRateCard, saveRateCard } from '../lib/rates';
-import { fetchBusinessStyleDefaults, fetchConstructionSettings, fetchStandardSizes, saveBusinessStyleDefaults, saveConstructionSettings, saveStandardSizes } from '../lib/constructionSettings';
+import { fetchBusinessStyleDefaults, fetchConstructionSettings, fetchFitRules, fetchStandardSizes, saveBusinessStyleDefaults, saveConstructionSettings, saveFitRules, saveStandardSizes } from '../lib/constructionSettings';
+import type { FitRules } from '../lib/fitWall';
 import { DEFAULT_STANDARD_SIZES, type StandardSizes } from '../lib/standardSizes';
 import type { StyleDefaults } from '../lib/styleDefaults';
 import {
@@ -240,6 +241,9 @@ interface LayoutStore {
   businessStyleDefaults: StyleDefaults | null;
   // §147: standard cabinet depth × height per kind of unit.
   standardSizes: StandardSizes;
+  // §163: filler and custom-width limits; null until the business saves
+  // its own (DEFAULT_FIT_RULES apply meanwhile).
+  fitRules: FitRules | null;
   projectStyleDefaults: StyleDefaults | null | undefined;
   // The business's finish catalogue (types/finish.ts). Read by the
   // 3D renderer, the inspector's finish picker and BOM costing.
@@ -387,6 +391,7 @@ interface LayoutStore {
   ) => void;
   saveBusinessStyleDefaults: (defaults: StyleDefaults | null) => Promise<void>;
   saveStandardSizes: (sizes: StandardSizes) => Promise<void>;
+  saveFitRules: (rules: FitRules) => Promise<void>;
   removeCabinet: (id: string) => void;
 
   addObstacle: (obstacle: Obstacle) => void;
@@ -624,6 +629,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
   constructionSettings: defaultConstructionSettings(),
   businessStyleDefaults: null,
   standardSizes: DEFAULT_STANDARD_SIZES,
+  fitRules: null,
   projectStyleDefaults: undefined,
   finishes: [],
   isInventoryLoading: false,
@@ -1062,6 +1068,11 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
     set({ standardSizes: sizes });
   },
 
+  saveFitRules: async (rules) => {
+    await saveFitRules(rules, get().constructionSettings.id, requireBusinessId());
+    set({ fitRules: rules });
+  },
+
   saveBusinessStyleDefaults: async (defaults) => {
     await saveBusinessStyleDefaults(defaults, get().constructionSettings.id, requireBusinessId());
     set({ businessStyleDefaults: defaults });
@@ -1229,6 +1240,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
         constructionSettings,
         businessStyleDefaults,
         standardSizes,
+        fitRules,
       ] = await Promise.all([
         fetchCabinetCatalog(),
         fetchObstaclePresets(),
@@ -1240,6 +1252,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
         fetchConstructionSettings(),
         fetchBusinessStyleDefaults(),
         fetchStandardSizes(),
+        fetchFitRules(),
       ]);
       set({
         cabinetCatalog,
@@ -1252,6 +1265,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
         constructionSettings,
         businessStyleDefaults,
         standardSizes,
+        fitRules,
         isInventoryLoading: false,
       });
     } catch (err) {

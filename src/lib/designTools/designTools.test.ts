@@ -4,6 +4,7 @@ import { listCatalogue } from './listCatalogue';
 import { createRoom } from './createRoom';
 import { placeAppliance } from './placeAppliance';
 import { priceDesign, runChecks } from './review';
+import { fitRun } from './fitRun';
 import { currentFootprintRect } from '../footprint';
 import { layout, pricing } from '../../test/fixtures';
 import type { ApplianceCatalogItem, CatalogItem } from '../../types/Catalog';
@@ -135,5 +136,46 @@ describe('run_checks and price (§161)', () => {
     expect(p.grandTotal).toBeGreaterThanOrEqual(1000);
     expect(p.note).toMatch(/not a quote/);
     expect(priceDesign([], [fridge, stool], pricing({ layout: room({ priceFurniture: true }) })).appliances).toBe(2000);
+  });
+});
+
+describe('fit_run (§163)', () => {
+  const drawers = [cat('dr600', 'drawer-unit', 600, 600, 850), cat('dr900', 'drawer-unit', 900, 600, 850)];
+  const c = () => ctx({ catalog: [...catalog, ...drawers] });
+
+  it('fills a stretch exactly from the chosen units', () => {
+    const r = fitRun(c(), { wall: 'north', fromLeftMm: 0, lengthMm: 1500, choices: ['dr600', 'dr900'] }, undefined, id);
+    expect(r.problem).toBeUndefined();
+    expect(r.placed.map((p) => p.widthMm)).toEqual([900, 600]);
+    expect(r.filler).toBeUndefined();
+  });
+
+  it('leaves a filler at the end, returned as a loose part', () => {
+    const r = fitRun(c(), { wall: 'north', fromLeftMm: 0, lengthMm: 1560, choices: ['dr600', 'dr900'] }, undefined, id);
+    expect(r.placed.map((p) => p.widthMm)).toEqual([900, 600]);
+    expect(r.filler).toMatchObject({ fromLeftMm: 1500, widthMm: 60, part: { lengthMm: 850, widthMm: 60, quantity: 1 } });
+  });
+
+  it('makes one unit to a custom width within the business limits, and says so', () => {
+    const r = fitRun(c(), { wall: 'north', fromLeftMm: 0, lengthMm: 1350, choices: ['dr600'] }, undefined, id);
+    expect(r.placed.map((p) => [p.widthMm, p.depthMm, p.heightMm])).toEqual([[600, 600, 850], [750, 600, 850]]);
+    expect(r.custom).toMatchObject({ cabinetId: r.placed[1].id, catalogueWidthMm: 600, widthMm: 750 });
+    // A tighter limit: nothing over 700 is made, so it can't fit.
+    expect(fitRun(c(), { wall: 'north', fromLeftMm: 0, lengthMm: 1350, choices: ['dr600'] }, { fillerMaxMm: 100, customWidthMinMm: 300, customWidthMaxMm: 700 }).problem).toMatch(/Can't make up 1350/);
+  });
+
+  it('refuses a mix of levels, and passes on fill_run’s reasons', () => {
+    expect(fitRun(c(), { wall: 'north', fromLeftMm: 0, lengthMm: 1200, choices: ['dr600', 'wall600'] }).problem).toMatch(/one level/);
+    expect(fitRun(c(), { wall: 'north', fromLeftMm: 2700, lengthMm: 600, choices: ['dr600'] }).problem).toMatch(/past the end/);
+  });
+});
+
+describe('run_checks: standard sizes (§163)', () => {
+  it('flags a cabinet off the business standard', () => {
+    const odd = fillRun(ctx({ catalog: [cat('b720', 'base-cabinet', 600, 560, 720)] }), { wall: 'north', fromLeftMm: 0, modules: ['b720'] }, id).placed;
+    const std = { base: { depthMm: 600, heightMm: 850 }, wall: { depthMm: 300, heightMm: 700 }, tall: { depthMm: 600, heightMm: 2100 } };
+    const f = runChecks({ layout: room(), cabinets: odd, appliances: [], standard: std }).filter((x) => x.kind === 'size');
+    expect(f[0].message).toMatch(/depth 560 \(standard 600\), height 720 \(standard 850\)/);
+    expect(runChecks({ layout: room(), cabinets: odd, appliances: [] }).filter((x) => x.kind === 'size')).toEqual([]);
   });
 });

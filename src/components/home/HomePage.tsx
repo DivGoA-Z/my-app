@@ -48,12 +48,13 @@ export function HomePage({
   onNavigate,
 }: {
   onOpenDesign: (projectId: string) => void;
-  onNavigate: (page: 'customers' | 'catalogue' | 'rates') => void;
+  onNavigate: (page: 'customers' | 'catalogue' | 'rates' | 'settings') => void;
 }) {
   const { customers, setCustomers, isLoading, error } = useCustomerList();
   const { saveInstallDate } = usePipelineActions(customers, setCustomers);
   const rateCard = useLayoutStore((s) => s.rateCard);
   const cabinetCatalog = useLayoutStore((s) => s.cabinetCatalog);
+  const fitRules = useLayoutStore((s) => s.fitRules);
   const businessId = useAuthStore((s) => s.businessId);
   const [adding, setAdding] = useState(false);
   const [dating, setDating] = useState<CustomerProject | null>(null);
@@ -137,8 +138,10 @@ export function HomePage({
         isRatesDone={!isPlaceholderRateCard(rateCard)}
         isCatalogueDone={cabinetCatalog.length > 0}
         isFirstCustomerDone={customers.length > 0}
+        isFitRulesDone={fitRules !== null}
         onOpenRates={() => onNavigate('rates')}
         onOpenCatalogue={() => onNavigate('catalogue')}
+        onOpenSettings={() => onNavigate('settings')}
         onAddLead={() => setAdding(true)}
       />
 

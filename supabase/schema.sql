@@ -1834,6 +1834,10 @@ alter table public.construction_settings add column if not exists style_defaults
 -- `settings` for the same reason: it prices nothing. NULL = the library
 -- defaults (base 600 × 850, wall 300 × 700, tall 600 × 2100).
 alter table public.construction_settings add column if not exists standard_sizes jsonb;
+-- How a wall is made up from the catalogue (§163): {fillerMaxMm,
+-- customWidthMinMm, customWidthMaxMm}. NULL = not set yet (defaults
+-- 100, 300, 1000 apply; Getting started asks).
+alter table public.construction_settings add column if not exists fit_rules jsonb;
 -- A catalogue cabinet kept at another size on purpose (§147).
 alter table public.cabinet_catalog_items add column if not exists size_exception boolean;
 

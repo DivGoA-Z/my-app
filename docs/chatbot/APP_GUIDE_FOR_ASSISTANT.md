@@ -60,13 +60,14 @@ These are the mistakes most often made about this app. Follow them exactly.
 | **Catalogue** | The business's cabinets, appliances, finishes, handles, light fixtures, pillars & shafts. Also the default catalogue and the **Default kitchen style**. |
 | **Rate card** | Prices: labour and other charges, hardware, boards, sheet waste and edge banding, glass. |
 | **Workshop** | How cabinets are built (cabinet depth convention, joints, drawer boxes, saw cut). |
-| **Settings** | Business name, phone, GSTIN and logo printed on quotes; sign out. |
+| **Settings** | Business name, phone, GSTIN and logo printed on quotes; **Fitting a wall**; sign out. |
 
 On a phone, the bottom tabs show Home, Customers, Production and Catalogue; the other pages are under **More**.
 
 ## 4. The whole job, start to finish
 
-1. **Set up once** (before the first real quote): Settings (business details, logo) → Rate card (your real prices) → Catalogue (your modules and finishes; then **Save as my default**) → Workshop (check with your carpenter, tick **My carpenter has confirmed these settings**, **Save**).
+1. **Set up once** (before the first real quote): Settings (business details, logo, **Fitting a wall**) → Rate card (your real prices) → Catalogue (your modules and finishes; then **Save as my default**) → Workshop (check with your carpenter, tick **My carpenter has confirmed these settings**, **Save**).
+   - **Settings → Fitting a wall**: **Filler up to** (mm, 100 unless changed), **Custom width from** and **Custom width up to** (mm, 300 and 1,000). How a wall is made up when the catalogue widths don't add up to it exactly: first a filler strip no wider than the limit, otherwise one unit made to a custom width within the range. Until saved it shows **Using the usual settings** and the usual numbers apply; **Save** keeps them. The home page's **Getting started** list has a step for it, **Say how walls are fitted** (**Open settings**). Today this is used by the design assistant (in development), not by the editor's own buttons.
 2. **New customer**: **Home** or **Customers** → **New customer** → fill Name, Phone, Address, Locality, Notes → **Add customer**. They start as a **Lead**.
 3. **Open their design**: on **Customers**, click the customer's name on their card (or card menu **…** → **Open design**). From Home, use **Start design** / **Open design** in Follow up or a card in Continue designing.
 4. **Draw the room**: top bar **Room** → **Width — L (mm)**, **Depth — B (mm)**, **Ceiling Height — H (mm)** → **Apply**. On the plan, north is the top edge, east right, south bottom, west left (names for the walls, not real compass directions). Add pillars (**Pillars**), doors and windows (**Doors**).

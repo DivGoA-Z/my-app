@@ -32,6 +32,9 @@ export function resetStore(overrides: Partial<ReturnType<typeof useLayoutStore.g
       saveStandardSizes: vi.fn(async (sizes) => {
         useLayoutStore.setState({ standardSizes: sizes });
       }),
+      saveFitRules: vi.fn(async (rules) => {
+        useLayoutStore.setState({ fitRules: rules });
+      }),
       ...overrides,
     },
     true

@@ -19,15 +19,19 @@ import type { RoomLayout } from '../../types/layout';
 import { detectCollisions } from '../collision';
 import { checkKitchenErgonomics } from '../kitchenChecks';
 import { calculateBOM, type PricingContext } from '../bom';
+import { sizeDeviation, type StandardSizes } from '../standardSizes';
 
 export interface CheckFinding {
-  kind: 'clash' | 'layout';
+  kind: 'clash' | 'layout' | 'size';
   message: string;
   itemIds: string[];
 }
 
-export function runChecks(args: { layout: RoomLayout; cabinets: PlacedCabinetItem[]; appliances: PlacedApplianceItem[] }): CheckFinding[] {
-  const { layout, cabinets, appliances } = args;
+// `standard` (§163): the business's depth × height per kind of unit. Given,
+// every placed cabinet off it is a finding, so a run's counter and
+// wall-unit line stay level; only widths vary.
+export function runChecks(args: { layout: RoomLayout; cabinets: PlacedCabinetItem[]; appliances: PlacedApplianceItem[]; standard?: StandardSizes }): CheckFinding[] {
+  const { layout, cabinets, appliances, standard } = args;
   const name = (id: string) => {
     const c = cabinets.find((x) => x.id === id);
     if (c) return `${c.moduleType} ${c.widthMm} mm (${id})`;
@@ -46,7 +50,18 @@ export function runChecks(args: { layout: RoomLayout; cabinets: PlacedCabinetIte
     message: f.message,
     itemIds: f.itemIds ?? [],
   }));
-  return [...clashes, ...layoutFindings];
+  const sizes = standard
+    ? cabinets.flatMap((c) => {
+        const dev = sizeDeviation(c, standard);
+        if (!dev) return [];
+        const parts = [
+          dev.depthMm !== undefined ? `depth ${c.depthMm} (standard ${dev.depthMm})` : '',
+          dev.heightMm !== undefined ? `height ${c.heightMm} (standard ${dev.heightMm})` : '',
+        ].filter(Boolean);
+        return [{ kind: 'size' as const, message: `${name(c.id)} is off the standard size: ${parts.join(', ')}. Use a standard unit so the run lines up.`, itemIds: [c.id] }];
+      })
+    : [];
+  return [...clashes, ...layoutFindings, ...sizes];
 }
 
 export interface PriceResult {

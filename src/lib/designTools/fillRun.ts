@@ -38,8 +38,10 @@ export interface FillRunInput {
   wall: WallOrientation;
   // Where the run starts, from the wall's LEFT corner as you face it.
   fromLeftMm: number;
-  // Catalogue ids, left to right.
-  modules: string[];
+  // Catalogue ids, left to right; `{ id, widthMm }` for a unit made to a
+  // custom width (§163: fit_run's widened unit). Depth and height stay
+  // the catalogue's, so the run stays uniform.
+  modules: (string | { id: string; widthMm: number })[];
   // Wall units only: the bottom height; default is the catalogue type's.
   bottomMm?: number;
 }
@@ -77,6 +79,8 @@ export function footprintOnWall(wall: WallOrientation, fromLeftMm: number, width
   }
 }
 
+const moduleId = (m: FillRunInput['modules'][number]) => (typeof m === 'string' ? m : m.id);
+
 export function fillRun(ctx: DesignContext, input: FillRunInput, newId: () => string = () => crypto.randomUUID()): FillRunResult {
   const dims = ctx.layout.dimensions;
   const length = wallLength(input.wall, dims);
@@ -87,12 +91,15 @@ export function fillRun(ctx: DesignContext, input: FillRunInput, newId: () => st
   const stop = (index: number, reason: string): FillRunResult => ({
     placed,
     endFromLeftMm: at,
-    stoppedAt: { index, catalogItemId: input.modules[index], reason },
+    stoppedAt: { index, catalogItemId: moduleId(input.modules[index]), reason },
   });
 
   for (let i = 0; i < input.modules.length; i++) {
-    const item = ctx.catalog.find((c) => c.id === input.modules[i]);
-    if (!item) return stop(i, `No catalogue item with id "${input.modules[i]}". Use list_catalogue for valid ids.`);
+    const m = input.modules[i];
+    const found = ctx.catalog.find((c) => c.id === moduleId(m));
+    if (!found) return stop(i, `No catalogue item with id "${moduleId(m)}". Use list_catalogue for valid ids.`);
+    const item = typeof m === 'string' ? found : { ...found, widthMm: m.widthMm };
+    if (!(item.widthMm > 0)) return stop(i, `${found.label}: a custom width must be more than 0 mm.`);
     if (at < 0 || at + item.widthMm > length + 0.5) {
       return stop(i, `${item.label} (${item.widthMm} mm) would end at ${at + item.widthMm} mm, past the end of the ${input.wall} wall (${length} mm).`);
     }

@@ -7,6 +7,7 @@
 
 import type { StyleDefaults } from './styleDefaults';
 import { DEFAULT_STANDARD_SIZES, normalizeStandardSizes, type StandardSizes } from './standardSizes';
+import { normalizeFitRules, type FitRules } from './fitWall';
 import { supabase } from './Supabaseclient';
 import {
   defaultConstructionSettings,
@@ -126,6 +127,28 @@ export async function saveBusinessStyleDefaults(
       /style_defaults/.test(error.message)
         ? 'Saving defaults needs a database update: re-run supabase/schema.sql in the Supabase SQL editor.'
         : `Failed to save defaults: ${error.message}`
+    );
+  }
+}
+
+// How a wall is made up from the catalogue (§163): filler and custom-width
+// limits. Null = not set yet (the defaults apply, and Getting started
+// still asks), as with the style defaults; also null when the column
+// doesn't exist yet, so loading never breaks.
+export async function fetchFitRules(): Promise<FitRules | null> {
+  const { data, error } = await supabase.from('construction_settings').select('fit_rules').maybeSingle();
+  if (error || !data) return null;
+  const raw = (data as { fit_rules: unknown }).fit_rules;
+  return raw ? normalizeFitRules(raw) : null;
+}
+
+export async function saveFitRules(rules: FitRules, settingsId: string, businessId: string): Promise<void> {
+  const { error } = await supabase.from('construction_settings').upsert({ id: settingsId, business_id: businessId, fit_rules: rules });
+  if (error) {
+    throw new Error(
+      /fit_rules/.test(error.message)
+        ? 'Saving needs a database update: re-run supabase/schema.sql in the Supabase SQL editor.'
+        : `Failed to save: ${error.message}`
     );
   }
 }
