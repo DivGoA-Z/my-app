@@ -26,6 +26,7 @@
 
 import type { CatalogItem } from '../../types/Catalog';
 import type { ModuleType, MaterialType } from '../../types/cabinet';
+import { clampCount, type FrontKind, type FrontLayout } from '../../types/front';
 import type { SurfaceFinish } from '../../types/finish';
 import {
   buildWorkbookBlob,
@@ -72,9 +73,55 @@ const HEADERS = [
   'height_mm',
   'material',
   'finish',
+  'front',
   'unit_price',
   DELETE_MARKER_HEADER,
 ] as const;
+
+// The front as a short code (§162): the kind, plus a count or hinge where
+// the kind has one ("drawers:3", "single-door:right", "open-shelf:2").
+// Enough for a business to set up a catalogue from a sheet; glass, handle
+// direction, drawer heights and stacked (mixed) fronts stay in-app edits,
+// and are kept when the row's code is left as it was downloaded.
+const SHEET_FRONT_KINDS: readonly FrontKind[] = [
+  'single-door',
+  'double-door',
+  'drawers',
+  'trolley',
+  'open-shelf',
+  'lift-up',
+  'false-front',
+  'appliance-housing',
+];
+const COUNTED: FrontKind[] = ['drawers', 'trolley', 'open-shelf'];
+export const MIXED_FRONT_CODE = 'mixed (edit in the app)';
+
+export function frontCode(layout: FrontLayout | undefined): string {
+  if (!layout) return '';
+  if (layout.kind === 'mixed' || layout.kind === 'tambour') return MIXED_FRONT_CODE;
+  if (COUNTED.includes(layout.kind)) return `${layout.kind}:${clampCount(layout.count)}`;
+  if (layout.kind === 'single-door' && layout.hinge === 'right') return 'single-door:right';
+  return layout.kind;
+}
+
+// Blank → keep the stored front (a new row gets its type's default);
+// the same code as the stored front → keep it whole (glass and all).
+export function parseFrontCode(text: string, prior: FrontLayout | undefined): { value?: FrontLayout; error?: string } {
+  const code = text.trim().toLowerCase();
+  if (!code || code === MIXED_FRONT_CODE || code === frontCode(prior)) return { value: prior };
+  const [kind, arg] = code.split(':').map((x) => x.trim());
+  if (!SHEET_FRONT_KINDS.includes(kind as FrontKind)) {
+    return { error: `front "${text}" isn't one of: ${SHEET_FRONT_KINDS.join(', ')} (a count after a colon for drawers, trolley, open-shelf; "single-door:right" for a right hinge).` };
+  }
+  const k = kind as FrontKind;
+  if (COUNTED.includes(k)) {
+    const n = arg === undefined ? 1 : Number(arg);
+    if (!Number.isInteger(n) || n < 1 || n > 8) return { error: `front "${text}": the count after the colon must be 1 to 8.` };
+    return { value: { kind: k, count: n } };
+  }
+  if (k === 'single-door') return { value: { kind: k, hinge: arg === 'right' ? 'right' : 'left' } };
+  return { value: { kind: k } };
+}
 
 export function exportCabinetCatalogXlsx(items: CatalogItem[], finishes: SurfaceFinish[]): Blob {
   const finishLabelById = new Map(finishes.map((f) => [f.id, f.label]));
@@ -89,6 +136,7 @@ export function exportCabinetCatalogXlsx(items: CatalogItem[], finishes: Surface
     height_mm: item.heightMm,
     material: item.material,
     finish: finishLabelById.get(item.finishId) ?? '',
+    front: frontCode(item.frontLayout),
     unit_price: item.unitPrice,
     delete: '',
   }));
@@ -102,7 +150,8 @@ export function exportCabinetCatalogXlsx(items: CatalogItem[], finishes: Surface
     { column: 'depth_mm', meaning: 'Cabinet depth.', unit: 'mm', allowed_values: 'positive number', example: 600 },
     { column: 'height_mm', meaning: 'Cabinet height.', unit: 'mm', allowed_values: 'positive number', example: 850 },
     { column: 'material', meaning: 'Carcass substrate — costing only, never visible.', unit: '—', allowed_values: MATERIALS.join(', '), example: 'HDMR' },
-    { column: 'finish', meaning: 'Must match an existing finish\'s name exactly (see Manage Inventory → Finishes).', unit: '—', allowed_values: 'any finish label in your catalogue', example: 'Merino Walnut 4102 (Laminate)' },
+    { column: 'finish', meaning: 'Must match an existing finish\'s name exactly (see Manage Inventory → Finishes). Blank: your first finish; change it in the app.', unit: '—', allowed_values: 'any finish label in your catalogue, or blank', example: 'Merino Walnut 4102 (Laminate)' },
+    { column: 'front', meaning: 'The front. A count after a colon for drawers, trolley and open shelves; single-door:right for a right hinge. Blank keeps the current front (a new row gets its type\'s usual one). Glass, drawer heights and stacked fronts are set in the app.', unit: '—', allowed_values: `${SHEET_FRONT_KINDS.join(', ')}`, example: 'drawers:3' },
     { column: 'unit_price', meaning: 'A REFERENCE price only, shown when browsing the catalogue — this no longer feeds the quote at all. Every real cost (material, finish, hardware, fabrication, labour, margin) is computed live from this cabinet\'s own attributes and your rate card. Leave at 0, or fill in an estimate for your own browsing convenience.', unit: '₹', allowed_values: '0 or more', example: 0 },
     { column: 'delete', meaning: 'Type DELETE (any case) to remove this cabinet when you commit. Leave blank to keep/update it. Has no effect on a blank-id (new) row — there\'s nothing yet to delete.', unit: '—', allowed_values: 'DELETE, or blank', example: '(blank)' },
     { column: '(not on this sheet)', meaning: 'Front configuration (doors/drawers) and handle are edited in the app only, from each cabinet\'s Front Picker — not bulk-editable here.', unit: '—', allowed_values: '—', example: '—' },
@@ -183,7 +232,7 @@ export function parseCabinetCatalogRows(
     if (material.error) errors.push(material.error);
 
     const finishLabel = (row.finish ?? '').trim();
-    const resolvedFinishId = finishIdByLabel.get(finishLabel.toLowerCase());
+    const resolvedFinishId = finishLabel ? finishIdByLabel.get(finishLabel.toLowerCase()) : fallbackFinishId || undefined;
     if (!resolvedFinishId) {
       errors.push(`finish "${finishLabel}" doesn't match any finish in your catalogue (Manage Inventory → Finishes) — check spelling.`);
     }
@@ -196,6 +245,9 @@ export function parseCabinetCatalogRows(
     if (unitPrice.error) errors.push(unitPrice.error);
 
     const markedForDeletion = isMarkedForDeletion(row[DELETE_MARKER_HEADER] ?? '');
+    const prior = isNew ? undefined : existingById.get(id);
+    const front = parseFrontCode(row.front ?? '', prior?.frontLayout);
+    if (front.error) errors.push(front.error);
 
     // Fields the sheet deliberately doesn't carry (see the header) are
     // KEPT from the stored row on an update. FIXED BUG (§54): this used
@@ -207,7 +259,6 @@ export function parseCabinetCatalogRows(
     // reset every product. If the sheet CHANGES a row's material, its
     // chosen board line is dropped (it was for the old material) and the
     // row falls back to the new material's default board.
-    const prior = isNew ? undefined : existingById.get(id);
     const newMaterial = material.value ?? MATERIALS[0];
     const data: CatalogItem = {
       id,
@@ -220,7 +271,7 @@ export function parseCabinetCatalogRows(
       material: newMaterial,
       finishId: resolvedFinishId ?? fallbackFinishId,
       unitPrice: unitPrice.value,
-      frontLayout: prior?.frontLayout,
+      frontLayout: front.value,
       handleId: prior?.handleId,
       panels: prior?.panels,
       extraParts: prior?.extraParts,

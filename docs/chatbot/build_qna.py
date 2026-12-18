@@ -195,7 +195,7 @@ QA = [
 ('J', 'I messed up my catalogue can I reset it',
  'Yes, if you saved a default earlier: **Catalogue** → **Your default catalogue** → **Go back to my default**. It resets edited items and brings back deleted ones; items you added since are kept. Use **Save as my default** whenever the catalogue is how you like it.'),
 ('J', 'how to change many cabinet prices at once',
- '**Catalogue** → **Cabinets** → **Bulk edit via Excel** → **Download for editing**. Change the prices in Excel, then press **Upload edited file**.'),
+ '**Catalogue** → **Cabinets** → **Bulk edit via Excel** → **Download for editing**. Change the prices in Excel, then press **Upload edited file**. To swap your whole list for a new file instead, upload it and tick **Replace my whole cabinet list with this file** before saving; then press **Save as my default** under **Your default catalogue** so a reset doesn\'t bring the old items back.'),
 ('J', 'forgot password',
  '1. On the sign-in page, press **Forgot password?** (under the password box).\n2. Type the email you sign in with → **Send reset link**.\n3. Open the link in the email (check spam; it works once).\n4. On **Set a new password**, type the new password twice → **Save new password**.\n\nIf the link has expired, the sign-in page tells you; send a new one.'),
 ('J', 'my colleague wants to use the app',

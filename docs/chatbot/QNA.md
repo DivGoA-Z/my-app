@@ -528,7 +528,7 @@ Yes, if you saved a default earlier: **Catalogue** → **Your default catalogue*
 
 ### 93. how to change many cabinet prices at once
 
-**Catalogue** → **Cabinets** → **Bulk edit via Excel** → **Download for editing**. Change the prices in Excel, then press **Upload edited file**.
+**Catalogue** → **Cabinets** → **Bulk edit via Excel** → **Download for editing**. Change the prices in Excel, then press **Upload edited file**. To swap your whole list for a new file instead, upload it and tick **Replace my whole cabinet list with this file** before saving; then press **Save as my default** under **Your default catalogue** so a reset doesn't bring the old items back.
 
 ### 94. forgot password
 

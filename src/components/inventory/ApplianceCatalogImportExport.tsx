@@ -19,8 +19,7 @@ import {
   requiredString,
   positiveNumber,
   nonNegativeNumber,
-  finalizeRowErrors,
-} from '../../lib/importExport/xlsxHelpers';
+  finalizeRowErrors, idsNotInSheet } from '../../lib/importExport/xlsxHelpers';
 import { downloadBlob } from '../../lib/downloadBlob';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -69,6 +68,8 @@ export function ApplianceCatalogImportExport() {
   const [isCommitting, setIsCommitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [committedCount, setCommittedCount] = useState<number | null>(null);
+  // §162: remove every stored row the file doesn't carry.
+  const [replaceAll, setReplaceAll] = useState(false);
 
   function handleDownload() {
     downloadBlob(exportApplianceCatalogXlsx(applianceCatalog), 'appliance-catalogue.xlsx');
@@ -122,6 +123,7 @@ export function ApplianceCatalogImportExport() {
     try {
       const toUpsert = rows.filter((r) => !r.markedForDeletion).map((r) => r.data);
       const toDeleteIds = rows.filter((r) => r.markedForDeletion).map((r) => r.data.id);
+      if (replaceAll) toDeleteIds.push(...missing);
       await bulkUpsertApplianceCatalogItems(toUpsert, toDeleteIds);
       setCommittedCount(rows.length);
       setRows(null);
@@ -135,6 +137,7 @@ export function ApplianceCatalogImportExport() {
     }
   }
 
+  const missing = rows ? idsNotInSheet(applianceCatalog, rows) : [];
   const deleteCount = rows?.filter((r) => r.markedForDeletion).length ?? 0;
   const newCount = rows?.filter((r) => r.isNew && !r.markedForDeletion).length ?? 0;
   const updatedCount = rows ? rows.length - newCount - deleteCount : 0;
@@ -183,6 +186,19 @@ export function ApplianceCatalogImportExport() {
                 {newCount} new, {updatedCount} updated, {deleteCount} removed.
                 {hasErrors && <span className="ml-1 text-destructive">Fix every error below before saving.</span>}
               </p>
+              {missing.length > 0 && (
+                <label className="flex items-start gap-2 text-xs">
+                  <Checkbox checked={replaceAll} onCheckedChange={(v) => setReplaceAll(v === true)} aria-label="Replace my whole appliance list with this file" />
+                  <span>
+                    <span className="font-medium">Replace my whole appliance list with this file</span>
+                    {replaceAll ? (
+                      <span className="text-destructive"> — removes the {missing.length} appliance{missing.length === 1 ? '' : 's'} not in the file when you save. Designs already made keep what they have.</span>
+                    ) : (
+                      <span className="text-muted-foreground"> ({missing.length} appliance{missing.length === 1 ? '' : 's'} not in the file would be removed)</span>
+                    )}
+                  </span>
+                </label>
+              )}
 
               <div className="overflow-x-auto rounded-xl border border-border bg-card">
                 <table className="w-full border-collapse text-left text-sm">

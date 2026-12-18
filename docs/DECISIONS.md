@@ -9265,3 +9265,47 @@ what to add, or a reason. Nothing saves; the MCP server (next) will.
 opening frames and refusals; wall and centred placement on north and
 south, chimney against the wall; unknown id, outside, clash, host
 exempt; named clash; pricing with stools charged only when ticked).
+
+## 162. A standard inventory that replaces the catalogue; fronts in the cabinet sheet
+
+The user's catalogue had grown non-uniform with duplicates (the add-only
+starter files, `generate-starter-catalogues.ts`, uploaded on top of the
+seeds). Asked for one uniform list that REPLACES it, made without
+looking at the current data.
+
+- **`scripts/generate-standard-inventory.ts`** writes
+  `claude-reads/standard-inventory/standard-cabinets.xlsx` (63) and
+  `standard-appliances.xlsx` (23), through the app's own export
+  functions, then reads both back through the app's parsers and fails
+  on any error, or if two cabinet rows mean the same thing (type, front,
+  width); that check caught a 600 "wall corner unit" identical to a 600
+  one-door wall unit.
+  - Sizes are the default standard (§147): base 600 × 850, wall
+    300 × 700, tall 600 × 2100, corners 900 × 900; widths on a ladder
+    (150–1200), so "fit this wall" (§163) can make up any wall.
+  - Blank ids (all new), blank finishes, cabinet `unit_price` 0 (a
+    browsing reference, §15). Appliance prices reach the quote and are
+    placeholders. Appliances carry "Looks like" text, no brands.
+- **Fronts in the Cabinets sheet**: a `front` column of short codes
+  (`drawers:3`, `single-door:right`, `open-shelf:2`, `lift-up`, ...).
+  Without it a sheet couldn't say "3 drawers" vs "1 door", which is half
+  of what a catalogue row is. Blank, or the code unchanged from the
+  download, keeps the stored front whole (glass, drawer heights); a
+  mixed or tambour front exports as "mixed (edit in the app)" and is
+  never rebuilt from the sheet. Rejected: flattening the full
+  FrontLayout union into columns (the original reason fronts were left
+  out, still true for glass and stacked rows).
+- **Blank finish** on a cabinet row = the business's first finish, so a
+  file can be made without knowing a business's finish names.
+- **"Replace my whole cabinet/appliance list with this file"**: a tick
+  after upload; every stored row whose id isn't in the file is deleted
+  on save. Off by default: the normal round trip never deletes a row
+  for being absent, or a filtered sheet would wipe the catalogue. Safe
+  for designs: placed cabinets copy their catalogue values; an
+  appliance's `catalogItemId` falls back to a type match for its model.
+- Also fixed: the cabinet review grid's inline re-check rejected a ₹0
+  price that the parser accepts.
+
+**Tested:** `frontCode.test.ts` (codes, counts, hinge, kept fronts,
+mixed, blank finish, ids not in the sheet), the generator's own
+read-back; full suite. Not seen in a browser.

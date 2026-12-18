@@ -18,9 +18,10 @@ import {
   parseCabinetCatalogFile,
   MODULE_TYPES,
   MATERIALS,
+  frontCode,
   type ParsedCabinetRow,
 } from '../../lib/importExport/cabinetImportExport';
-import { requiredString, positiveNumber, finalizeRowErrors } from '../../lib/importExport/xlsxHelpers';
+import { requiredString, positiveNumber, nonNegativeNumber, finalizeRowErrors, idsNotInSheet } from '../../lib/importExport/xlsxHelpers';
 import { downloadBlob } from '../../lib/downloadBlob';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -57,7 +58,8 @@ function revalidate(data: CatalogItem, priorErrors: string[]): string[] {
   if (depth.error) errors.push(depth.error);
   const height = positiveNumber(String(data.heightMm), 'height_mm');
   if (height.error) errors.push(height.error);
-  const price = positiveNumber(String(data.unitPrice), 'unit_price');
+  // 0 is a valid reference price, as in the parser (§15).
+  const price = nonNegativeNumber(String(data.unitPrice), 'unit_price');
   if (price.error) errors.push(price.error);
   if (!data.finishId) errors.push('finish must be selected');
   return errors;
@@ -74,6 +76,8 @@ export function CabinetCatalogImportExport() {
   const [isCommitting, setIsCommitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [committedCount, setCommittedCount] = useState<number | null>(null);
+  // §162: remove every stored row the file doesn't carry.
+  const [replaceAll, setReplaceAll] = useState(false);
 
   function handleDownload() {
     const blob = exportCabinetCatalogXlsx(cabinetCatalog, finishes);
@@ -90,6 +94,7 @@ export function CabinetCatalogImportExport() {
     try {
       const parsed = await parseCabinetCatalogFile(file, cabinetCatalog, finishes);
       setRows(parsed);
+      setReplaceAll(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to read that file.');
       setRows(null);
@@ -133,6 +138,7 @@ export function CabinetCatalogImportExport() {
     try {
       const toUpsert = rows.filter((r) => !r.markedForDeletion).map((r) => r.data);
       const toDeleteIds = rows.filter((r) => r.markedForDeletion).map((r) => r.data.id);
+      if (replaceAll) toDeleteIds.push(...missing);
       await bulkUpsertCabinetCatalogItems(toUpsert, toDeleteIds);
       setCommittedCount(rows.length);
       setRows(null);
@@ -146,6 +152,7 @@ export function CabinetCatalogImportExport() {
     }
   }
 
+  const missing = rows ? idsNotInSheet(cabinetCatalog, rows) : [];
   const deleteCount = rows?.filter((r) => r.markedForDeletion).length ?? 0;
   const newCount = rows?.filter((r) => r.isNew && !r.markedForDeletion).length ?? 0;
   const updatedCount = rows ? rows.length - newCount - deleteCount : 0;
@@ -205,6 +212,19 @@ export function CabinetCatalogImportExport() {
                   <span className="ml-1 text-destructive">Fix every error below before saving.</span>
                 )}
               </p>
+              {missing.length > 0 && (
+                <label className="flex items-start gap-2 text-xs">
+                  <Checkbox checked={replaceAll} onCheckedChange={(v) => setReplaceAll(v === true)} aria-label="Replace my whole cabinet list with this file" />
+                  <span>
+                    <span className="font-medium">Replace my whole cabinet list with this file</span>
+                    {replaceAll ? (
+                      <span className="text-destructive"> — removes the {missing.length} cabinet{missing.length === 1 ? '' : 's'} not in the file when you save. Designs already made keep what they have.</span>
+                    ) : (
+                      <span className="text-muted-foreground"> ({missing.length} cabinet{missing.length === 1 ? '' : 's'} not in the file would be removed)</span>
+                    )}
+                  </span>
+                </label>
+              )}
 
               <div className="overflow-x-auto rounded-xl border border-border bg-card">
                 <table className="w-full border-collapse text-left text-sm">
@@ -218,6 +238,7 @@ export function CabinetCatalogImportExport() {
                       <th className="px-3 py-2.5 font-semibold">W×D×H (mm)</th>
                       <th className="px-3 py-2.5 font-semibold">Material</th>
                       <th className="px-3 py-2.5 font-semibold">Finish</th>
+                      <th className="px-3 py-2.5 font-semibold">Front</th>
                       <th className="px-3 py-2.5 font-semibold">Price</th>
                     </tr>
                   </thead>
@@ -346,6 +367,9 @@ export function CabinetCatalogImportExport() {
                               ))}
                             </SelectContent>
                           </Select>
+                        </td>
+                        <td className="px-3 py-2 text-xs text-muted-foreground">
+                          {frontCode(row.data.frontLayout) || 'usual for its type'}
                         </td>
                         <td className="px-3 py-2">
                           <input

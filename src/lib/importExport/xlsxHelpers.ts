@@ -245,3 +245,12 @@ export function flagDuplicateMatchedIds<T extends { isNew: boolean; data: { id: 
     }
   }
 }
+
+// "Replace my whole list with this file" (§162): every stored row the
+// sheet doesn't carry (by id) is removed on commit. Off by default; the
+// normal round trip never deletes a row just for being absent, since a
+// filtered or half-copied sheet would otherwise wipe the catalogue.
+export function idsNotInSheet(existing: { id: string }[], rows: { data: { id: string } }[]): string[] {
+  const inSheet = new Set(rows.map((r) => r.data.id));
+  return existing.filter((e) => !inSheet.has(e.id)).map((e) => e.id);
+}
