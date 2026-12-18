@@ -14,7 +14,7 @@
 // result says why and where, so the agent can fix its plan and call
 // again. Nothing here saves: the caller adds `placed` to the design.
 
-import type { CatalogItem } from '../../types/Catalog';
+import type { ApplianceCatalogItem, CatalogItem } from '../../types/Catalog';
 import type { PlacedCabinetItem } from '../../types/cabinet';
 import type { PlacedApplianceItem } from '../../types/appliance';
 import type { Obstacle, RoomLayout, WallOrientation } from '../../types/layout';
@@ -28,6 +28,10 @@ export interface DesignContext {
   appliances: PlacedApplianceItem[];
   obstacles: Obstacle[];
   catalog: CatalogItem[];
+  // Appliances (and stools, chairs) the business stocks; place_appliance
+  // and list_catalogue read it. Optional so a cabinets-only caller (and
+  // fillRun's tests) needn't build one.
+  applianceCatalog?: ApplianceCatalogItem[];
 }
 
 export interface FillRunInput {
@@ -50,7 +54,7 @@ export interface FillRunResult {
 
 // Front faces into the room: north wall → front south (0°), east → west
 // (90°), south → north (180°), west → east (270°). frontDirection's rule.
-const ROTATION: Record<WallOrientation, 0 | 90 | 180 | 270> = { north: 0, east: 90, south: 180, west: 270 };
+export const WALL_ROTATION: Record<WallOrientation, 0 | 90 | 180 | 270> = { north: 0, east: 90, south: 180, west: 270 };
 
 export function wallLength(wall: WallOrientation, dims: { widthMm: number; depthMm: number }): number {
   return wall === 'north' || wall === 'south' ? dims.widthMm : dims.depthMm;
@@ -98,7 +102,7 @@ export function fillRun(ctx: DesignContext, input: FillRunInput, newId: () => st
     const cy = fp.y + fp.d / 2;
     const unit: PlacedCabinetItem = {
       ...cabinetFromCatalog(item, ctx.layout.id, { x: cx - item.widthMm / 2, y: cy - item.depthMm / 2 }, newId()),
-      rotationDeg: ROTATION[input.wall],
+      rotationDeg: WALL_ROTATION[input.wall],
     };
     if (item.moduleType === 'wall-cabinet' && input.bottomMm !== undefined) unit.elevationMm = input.bottomMm;
 

@@ -9226,3 +9226,42 @@ breakfast-bar level.
 **Tested:** `seating.test.ts` (choosing the stool, positions, skipping
 taken spots, the reasons, the seat-height check, charged only when
 ticked) and the brief; full suite. Not seen in a browser.
+
+## 161. Design agent tools: list_catalogue, create_room, place_appliance, run_checks, price
+
+The rest of the agent's tool layer (§155 built `fill_run`), as pure
+functions in `src/lib/designTools/` that take a design and return
+what to add, or a reason. Nothing saves; the MCP server (next) will.
+
+- **`list_catalogue`**: cabinets and appliances as short rows (id,
+  label, type, size, catalogue elevation, price), filtered by kind or
+  type. Every other tool takes catalogue ids, never free sizes, so the
+  agent can only design with what the business makes or buys and the
+  quote can price. Full rows (panels, boards, model files) were
+  rejected: noise to a planner and tokens.
+- **`create_room`**: size, open sides (§146), doors and windows
+  measured from the wall's left as you face it, converted to the stored
+  frame (south/west count backwards). Refuses only what can't be built
+  (size ≤ 0, an opening off its wall, above the ceiling, overlapping
+  another, or on an open side), naming the opening.
+- **`place_appliance`**: against a wall (`wall` + `fromLeftMm`), or
+  `centredOn` something placed. Centred along the host; across, a
+  chimney backs onto the wall behind its host, everything else is
+  centred in the host's depth (a hob on its base unit). Bottom height is
+  the catalogue row's, as the editor's Add. Collisions are checked like
+  `fill_run`, except against the host (a sink set into its unit is the
+  point). Rejected: a free x/y; models are poor at millimetre maths,
+  which is why `fill_run` exists.
+- **`run_checks`**: `detectCollisions` + `checkKitchenErgonomics`, the
+  editor's own, so the agent isn't judged by a drifting second copy.
+  Clashes are named ("base-cabinet 600 mm (id) overlaps ...").
+- **`price`**: `calculateBOM` with the business's `PricingContext`
+  (required, §2): total with margin, and cost by part. Labelled "an
+  estimate for comparing options, not a quote".
+- These read STORED cabinets like every editing action (§61); under
+  carcass-only depth the editor's readout sees a few mm more.
+
+**Tested:** `designTools.test.ts` (rows and filters; walls, open sides,
+opening frames and refusals; wall and centred placement on north and
+south, chimney against the wall; unknown id, outside, clash, host
+exempt; named clash; pricing with stools charged only when ticked).

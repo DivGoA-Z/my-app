@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import { fillRun, type DesignContext } from './fillRun';
+import { listCatalogue } from './listCatalogue';
+import { createRoom } from './createRoom';
+import { placeAppliance } from './placeAppliance';
+import { priceDesign, runChecks } from './review';
+import { currentFootprintRect } from '../footprint';
+import { layout, pricing } from '../../test/fixtures';
+import type { ApplianceCatalogItem, CatalogItem } from '../../types/Catalog';
+import type { RoomLayout } from '../../types/layout';
+
+const cat = (id: string, moduleType: CatalogItem['moduleType'], widthMm: number, depthMm: number, heightMm: number, unitPrice = 0) =>
+  ({ id, label: id, category: 'Base', moduleType, widthMm, depthMm, heightMm, material: 'HDMR', finishId: 'f', unitPrice, createdAt: '', updatedAt: '' }) as CatalogItem;
+const app = (id: string, applianceType: ApplianceCatalogItem['applianceType'], widthMm: number, depthMm: number, heightMm: number, defaultElevationMm: number, unitPrice = 1000) =>
+  ({ id, label: id, applianceType, widthMm, depthMm, heightMm, defaultElevationMm, unitPrice, createdAt: '', updatedAt: '' }) as ApplianceCatalogItem;
+
+const catalog = [cat('base600', 'base-cabinet', 600, 600, 850), cat('base450', 'base-cabinet', 450, 600, 850), cat('wall600', 'wall-cabinet', 600, 300, 700)];
+const applianceCatalog = [
+  app('hob', 'stove', 600, 550, 100, 850, 32000),
+  app('chimney', 'chimney', 600, 400, 500, 1650, 21000),
+  app('fridge', 'fridge', 700, 700, 1800, 0),
+  app('stool', 'stool', 400, 400, 650, 0),
+];
+const room = (extra: Partial<RoomLayout> = {}) => layout({ id: 'L', dimensions: { widthMm: 3000, depthMm: 2400, ceilingHeightMm: 2700 }, ...extra });
+const ctx = (extra: Partial<DesignContext> = {}): DesignContext => ({ layout: room(), cabinets: [], appliances: [], obstacles: [], catalog, applianceCatalog, ...extra });
+let n = 0;
+const id = () => `i${++n}`;
+const rect = (c: Parameters<typeof currentFootprintRect>[0]) => {
+  const r = currentFootprintRect(c);
+  return [r.x, r.y, r.widthMm, r.depthMm];
+};
+
+describe('list_catalogue (§161)', () => {
+  it('lists cabinets and appliances as short rows, narrowed by kind or type', () => {
+    const all = listCatalogue(ctx());
+    expect(all.cabinets.map((c) => c.id)).toEqual(['base450', 'base600', 'wall600']);
+    expect(all.appliances.find((a) => a.id === 'chimney')).toMatchObject({ type: 'chimney', elevationMm: 1650, priceRupees: 21000 });
+    expect(listCatalogue(ctx(), { kind: 'cabinets' }).appliances).toEqual([]);
+    expect(listCatalogue(ctx(), { type: 'wall-cabinet' }).cabinets.map((c) => c.id)).toEqual(['wall600']);
+  });
+});
+
+describe('create_room (§161)', () => {
+  it('makes four walls, open sides marked, openings measured from the left as you face the wall', () => {
+    const r = createRoom(
+      {
+        widthMm: 3000,
+        depthMm: 2400,
+        openSides: ['south'],
+        openings: [
+          { wall: 'north', kind: 'window', fromLeftMm: 900 },
+          { wall: 'west', kind: 'door', fromLeftMm: 300 },
+        ],
+      },
+      id
+    );
+    expect(r.problems).toEqual([]);
+    const walls = r.room!.walls;
+    expect(walls.map((w) => [w.orientation, w.lengthMm, !!w.open])).toEqual([['north', 3000, false], ['east', 2400, false], ['south', 3000, true], ['west', 2400, false]]);
+    expect(walls[0].openings![0]).toMatchObject({ kind: 'window', offsetMm: 900, widthMm: 1200, sillMm: 900 });
+    // West counts from its left (the south end): 2400 − 300 − 900.
+    expect(walls[3].openings![0]).toMatchObject({ kind: 'door', offsetMm: 1200, widthMm: 900, sillMm: 0 });
+    expect(r.room!.dimensions.ceilingHeightMm).toBe(2700);
+  });
+
+  it('refuses what cannot be built, saying which opening and why', () => {
+    expect(createRoom({ widthMm: 0, depthMm: 2400 }).problems[0]).toMatch(/more than 0/);
+    const r = createRoom({
+      widthMm: 3000,
+      depthMm: 2400,
+      openSides: ['east'],
+      openings: [
+        { wall: 'north', kind: 'window', fromLeftMm: 2500 },
+        { wall: 'east', kind: 'door', fromLeftMm: 0 },
+      ],
+    });
+    expect(r.room).toBeUndefined();
+    expect(r.problems).toEqual([expect.stringMatching(/runs off the 3000 mm wall/), expect.stringMatching(/east side is open/)]);
+    expect(createRoom({ widthMm: 3000, depthMm: 2400, openings: [{ wall: 'north', kind: 'window', fromLeftMm: 0 }, { wall: 'north', kind: 'window', fromLeftMm: 600 }] }).problems[0]).toMatch(/overlaps another opening/);
+  });
+});
+
+describe('place_appliance (§161)', () => {
+  const run = () => fillRun(ctx(), { wall: 'north', fromLeftMm: 0, modules: ['base600', 'base600'] }, id).placed;
+
+  it('against a wall, turned to face the room', () => {
+    const r = placeAppliance(ctx(), { catalogItemId: 'fridge', wall: 'east', fromLeftMm: 0 }, id);
+    expect(rect(r.placed!)).toEqual([2300, 0, 700, 700]);
+    expect(r.placed).toMatchObject({ rotationDeg: 90, elevationMm: 0, catalogItemId: 'fridge', unitPrice: 1000 });
+  });
+
+  it('a hob centred on its base unit; a chimney over the hob, backed onto the wall', () => {
+    const cabinets = run();
+    const hob = placeAppliance(ctx({ cabinets }), { catalogItemId: 'hob', centredOn: cabinets[1].id }, id).placed!;
+    expect(rect(hob)).toEqual([600, 25, 600, 550]);
+    expect(hob.elevationMm).toBe(850);
+    const chimney = placeAppliance(ctx({ cabinets, appliances: [hob] }), { catalogItemId: 'chimney', centredOn: hob.id }, id).placed!;
+    expect(rect(chimney)).toEqual([600, 0, 600, 400]);
+    expect(chimney.elevationMm).toBe(1650);
+  });
+
+  it('on a south-wall unit the chimney backs onto the south wall', () => {
+    const cabinets = fillRun(ctx(), { wall: 'south', fromLeftMm: 0, modules: ['base600'] }, id).placed;
+    const hob = placeAppliance(ctx({ cabinets }), { catalogItemId: 'hob', centredOn: cabinets[0].id }, id).placed!;
+    const chimney = placeAppliance(ctx({ cabinets, appliances: [hob] }), { catalogItemId: 'chimney', centredOn: hob.id }, id).placed!;
+    expect(rect(chimney)).toEqual([2400, 2000, 600, 400]);
+    expect(chimney.rotationDeg).toBe(180);
+  });
+
+  it('refuses unknown ids, outside the room, and a clash; never with its own host', () => {
+    expect(placeAppliance(ctx(), { catalogItemId: 'nope', wall: 'north', fromLeftMm: 0 }).problem).toMatch(/list_catalogue/);
+    expect(placeAppliance(ctx(), { catalogItemId: 'fridge', wall: 'north', fromLeftMm: 2500 }).problem).toMatch(/outside the room/);
+    const cabinets = run();
+    expect(placeAppliance(ctx({ cabinets }), { catalogItemId: 'fridge', wall: 'north', fromLeftMm: 900 }).problem).toMatch(/clashes with a base-cabinet/);
+    // Set into its host at the host's height: no clash reported.
+    expect(placeAppliance(ctx({ cabinets }), { catalogItemId: 'hob', centredOn: cabinets[0].id, elevationMm: 800 }, id).placed).toBeDefined();
+  });
+});
+
+describe('run_checks and price (§161)', () => {
+  it('reports clashes by name and the editor’s layout findings', () => {
+    const [a] = fillRun(ctx(), { wall: 'north', fromLeftMm: 0, modules: ['base600'] }, id).placed;
+    const b = { ...a, id: 'dup', x: a.x + 300 };
+    const findings = runChecks({ layout: room(), cabinets: [a, b], appliances: [] });
+    expect(findings[0]).toMatchObject({ kind: 'clash', message: expect.stringMatching(/base-cabinet 600 mm .* overlaps base-cabinet 600 mm \(dup\)/) });
+    expect(runChecks({ layout: room(), cabinets: [a], appliances: [] }).filter((f) => f.kind === 'clash')).toEqual([]);
+  });
+
+  it('prices through calculateBOM: appliances at catalogue price, stools free unless charged', () => {
+    const c = ctx();
+    const fridge = placeAppliance(c, { catalogItemId: 'fridge', wall: 'east', fromLeftMm: 0 }, id).placed!;
+    const stool = placeAppliance(c, { catalogItemId: 'stool', wall: 'south', fromLeftMm: 0 }, id).placed!;
+    const p = priceDesign([], [fridge, stool], pricing({ layout: room() }));
+    expect(p.appliances).toBe(1000);
+    expect(p.grandTotal).toBeGreaterThanOrEqual(1000);
+    expect(p.note).toMatch(/not a quote/);
+    expect(priceDesign([], [fridge, stool], pricing({ layout: room({ priceFurniture: true }) })).appliances).toBe(2000);
+  });
+});
