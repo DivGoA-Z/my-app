@@ -18,8 +18,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { demoAwareFetch } from './demoMode';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// In the browser Vite supplies these. The design agent's MCP server
+// (agent/, §164) runs the same code in Node, where there is no
+// import.meta.env: it loads .env into process.env first, read here.
+const nodeEnv = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
+const supabaseUrl = import.meta.env?.VITE_SUPABASE_URL ?? nodeEnv?.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env?.VITE_SUPABASE_ANON_KEY ?? nodeEnv?.VITE_SUPABASE_ANON_KEY;
 
 if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error(

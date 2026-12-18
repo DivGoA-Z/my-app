@@ -9357,3 +9357,51 @@ limits, nothing fits, stored-rule repair), `designTools.test.ts`
 (fit_run exact/filler/custom/limits/levels; the size finding),
 `FitRulesCard.test.tsx` (defaults, save, refusal); full suite. Re-run
 `schema.sql` (fit_rules). Not seen in a browser.
+
+## 164. The design agent's MCP server (agent/), and describe_design
+
+The local MCP server chosen in §155, wrapping the tools of §155, §161 and
+§163. Claude only for now (the user: take it to completion with Claude;
+MCP itself is model-neutral).
+
+- **`agent/server.ts`**: stdio MCP server (`@modelcontextprotocol/sdk`,
+  `zod`), run by `tsx` in Node. Loads `.env` with `process.loadEnvFile`
+  BEFORE importing anything that reaches the Supabase client, then
+  registers ten tools: list_catalogue, create_room, fill_run, fit_run,
+  place_appliance, remove_items, describe_design, run_checks, price,
+  save_design. Server instructions give the agent the order of work.
+  Errors come back as tool errors the model can act on.
+- **Sign-in**: `AGENT_EMAIL` / `AGENT_PASSWORD` in `.env`, a normal
+  designer login, so RLS limits it exactly as the app. Rejected: the
+  service-role key (bypasses RLS; CLAUDE.md says never put it in .env).
+- **Saving**: the draft lives in memory; `save_design` creates a NEW
+  customer "AI draft · <name>" (brief in its notes) and saves the design
+  there. Rejected: saving under a customer the user names (the plan in
+  §155's discussion). The app has one design per customer and opens the
+  NEWEST layout (`loadProjectBundle`), so that would have replaced the
+  designer's design in their view. Found while building this.
+- **All or nothing**: fill_run/fit_run add nothing when they stop, so a
+  retry can't duplicate half a run.
+- **Style**: placed cabinets take the business's style defaults, as the
+  editor's placement does.
+- **`Supabaseclient.ts`** falls back to `process.env` when there's no
+  `import.meta.env` (Node). The browser path is unchanged.
+- **`describe_design`** (`lib/designTools/describeDesign.ts`): per wall,
+  openings and the FREE stretches at base level and wall-unit level,
+  from the left. Occupancy is by footprint entering the wall's strip
+  (base depth / wall-unit depth), so a 900 corner unit on the next wall,
+  a pillar or a fridge all count. Doors block both levels; a window
+  blocks base only below 900 and wall level where it reaches 1400–2200.
+  Items on the counter (hob, sink) don't block. Without it the agent
+  would have to compute gaps, which §155 exists to avoid.
+- An MCP client must run the `tsx` binary directly: `npm run` prints a
+  banner on stdout, the protocol channel (agent/README.md).
+
+**Tested:** describe_design in `designTools.test.ts`; `npm run
+typecheck:agent`; a smoke run through a real MCP client (SDK Client over
+stdio) signed in as the test login, read-only: ten tools listed;
+list_catalogue (45 cabinets, 0 appliances in that business);
+create_room; fill_run a sink unit; describe_design; fit_run both free
+stretches (900 + 100 filler; 900 + 450 + 50 filler); run_checks (none);
+price (₹98,247). `save_design` NOT run (it would create a customer).
+Not yet driven by Claude itself.

@@ -5,6 +5,7 @@ import { createRoom } from './createRoom';
 import { placeAppliance } from './placeAppliance';
 import { priceDesign, runChecks } from './review';
 import { fitRun } from './fitRun';
+import { describeDesign } from './describeDesign';
 import { currentFootprintRect } from '../footprint';
 import { layout, pricing } from '../../test/fixtures';
 import type { ApplianceCatalogItem, CatalogItem } from '../../types/Catalog';
@@ -177,5 +178,26 @@ describe('run_checks: standard sizes (§163)', () => {
     const f = runChecks({ layout: room(), cabinets: odd, appliances: [], standard: std }).filter((x) => x.kind === 'size');
     expect(f[0].message).toMatch(/depth 560 \(standard 600\), height 720 \(standard 850\)/);
     expect(runChecks({ layout: room(), cabinets: odd, appliances: [] }).filter((x) => x.kind === 'size')).toEqual([]);
+  });
+});
+
+describe('describe_design (§164)', () => {
+  it('free stretches per wall and level, counting a corner unit, a pillar, a door and a window', () => {
+    const corner = cat('cn900', 'corner-blind', 900, 900, 850);
+    const c = ctx({ catalog: [...catalog, corner] });
+    const north = fillRun(c, { wall: 'north', fromLeftMm: 0, modules: ['cn900', 'base600'] }, id).placed;
+    const walls = createRoom({ widthMm: 3000, depthMm: 2400, openings: [{ wall: 'north', kind: 'window', fromLeftMm: 1800, widthMm: 900 }, { wall: 'south', kind: 'door', fromLeftMm: 0 }] }).room!.walls;
+    const pillar = { id: 'p1', type: 'pillar', x: 2700, y: 0, widthMm: 300, depthMm: 300, heightMm: 2700, elevationMm: 0, rotationDeg: 0 } as DesignContext['obstacles'][number];
+    const d = describeDesign(ctx({ layout: room({ walls }), cabinets: north, obstacles: [pillar] }));
+    const n = d.walls.find((w) => w.wall === 'north')!;
+    // Base: corner 0–900, base 900–1500, pillar 2700–3000; the window's sill is above the counter.
+    expect(n.base.free).toEqual([[1500, 2700]]);
+    // Wall level: the window (1800–2700) reaches the wall-unit band; the pillar too.
+    expect(n.wallLevel.free).toEqual([[0, 1800]]);
+    // The corner unit is 900 deep, so it also takes the start of the WEST wall's base strip (from its left = the south end).
+    const west = d.walls.find((w) => w.wall === 'west')!;
+    expect(west.base.free).toEqual([[0, 1500]]);
+    // South: the door (900 from its left corner) blocks both levels.
+    expect(d.walls.find((w) => w.wall === 'south')!.base.free).toEqual([[900, 3000]]);
   });
 });

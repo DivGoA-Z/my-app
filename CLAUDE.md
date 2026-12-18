@@ -57,6 +57,10 @@ Supabase, Tailwind v4, shadcn/ui (Radix), Vitest.
 - **3D views draw on demand** (§108): after changing the scene outside a
   React render (a `useFrame` animation, a texture that loads late), call
   `invalidate()`, or nothing redraws.
+- **`agent/`** is the design agent's MCP server (§164), run by `tsx` in
+  Node, sharing `src/lib`. Anything it imports must not assume a browser
+  (`Supabaseclient.ts` reads `process.env` there). Type-check it with
+  `npm run typecheck:agent`.
 - **Never run `prettier --write`.** The repo isn't Prettier-formatted, so
   it rewrites whole files (§43).
 
