@@ -161,7 +161,7 @@ export function removeItems(d: Draft, ids: string[]): string[] {
 // its notes. Returns the customer's id for the designer to open.
 export async function saveDraft(b: Business, d: Draft, name: string, brief: string): Promise<{ customerId: string; customerName: string }> {
   const project = await createCustomer(
-    { clientName: `AI draft · ${name}`, phone: '', address: '', locality: '', notes: `Made by the design assistant.\n\nBrief: ${brief}` },
+    { clientName: `AI draft · ${name}`, phone: '', address: '', locality: '', notes: `Made by the design assistant.\n\nBrief: ${brief}`, madeByAi: true },
     b.id
   );
   await saveProjectBundle({ project, layout: { ...d.layout, projectId: project.id, name }, cabinets: d.cabinets, appliances: d.appliances }, b.id);

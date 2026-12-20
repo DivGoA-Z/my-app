@@ -44,6 +44,7 @@ export interface ProjectRow {
   lost_note?: string | null;
   install_date?: string | null;
   status_changed_at?: string | null;
+  made_by_ai?: boolean | null; // §165, the same: set only by createCustomer
   // Required, no default — see the note on projectToRow's `businessId`
   // parameter. Not part of CustomerProject (types/customer.ts): this is
   // purely an RLS/ownership concern, not something the UI reads or
@@ -156,6 +157,7 @@ export function rowToProject(row: ProjectRow): CustomerProject {
     lostNote: row.lost_note ?? undefined,
     installDate: row.install_date ?? undefined,
     statusChangedAt: row.status_changed_at ?? undefined,
+    madeByAi: row.made_by_ai ? true : undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

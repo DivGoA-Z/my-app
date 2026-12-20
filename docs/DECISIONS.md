@@ -9405,3 +9405,37 @@ create_room; fill_run a sink unit; describe_design; fit_run both free
 stretches (900 + 100 filler; 900 + 450 + 50 filler); run_checks (none);
 price (₹98,247). `save_design` NOT run (it would create a customer).
 Not yet driven by Claude itself.
+
+## §165 "Made by AI" marker (20 Dec 2026)
+
+**What:** `projects.made_by_ai boolean not null default false`. The
+agent's `save_design` creates its customer with `madeByAi: true`;
+Customers shows a grey **AI** tag beside the name on board cards and
+list rows. `agent/README.md` has the SQL for usage per business (AI
+drafts, moved past Lead, quoted).
+
+**Why a column:** the only mark before was the name "AI draft · ...",
+gone as soon as the designer renames the customer. Rows don't record
+which login wrote them, so signing the agent in as its own login
+doesn't tell AI work apart either.
+
+**How it's kept:** like the §69 columns, written only by
+`createCustomer`, never by `projectToRow`. The project save is an
+upsert of the columns it sends, so every later save leaves the marker
+alone. `createCustomer` sends `made_by_ai` only when true, so adding a
+customer in the app still works on a database where schema.sql hasn't
+been re-run. Nothing in the app can clear it.
+
+**Which login (the user asked whether to use the business's own):**
+the agent signs in as the business, so its work lands in that
+business's own account either way (RLS). Rejected: the owner's own
+email and password in `.env`, which is plain text on whatever machine
+runs the agent, breaks on a password change, and can't be switched off
+without locking the owner out. Chosen: a separate login per business,
+linked to it. Later, when businesses run the agent themselves, they
+sign in through the MCP client (OAuth) on a hosted server, and no
+password is stored at all.
+
+**Tested:** `src/lib/madeByAi.test.ts` (sent only when true; projectToRow
+never writes it; read back on load); the AI tag in
+`HomeAndCustomers.test.tsx`. Not seen in a browser.

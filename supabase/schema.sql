@@ -174,6 +174,12 @@ alter table public.projects add column if not exists lost_reason text;
 alter table public.projects add column if not exists lost_note text;
 alter table public.projects add column if not exists install_date date;
 alter table public.projects add column if not exists status_changed_at timestamptz;
+-- §165: a customer the design agent made (agent/, §164). Set once, at
+-- creation, and never written by the project save (projectToRow), so it
+-- survives the designer renaming the customer and every later save. The
+-- only lasting record of what the agent made: rows don't say which
+-- login wrote them.
+alter table public.projects add column if not exists made_by_ai boolean not null default false;
 update public.projects set status_changed_at = updated_at where status_changed_at is null;
 alter table public.projects drop constraint if exists projects_status_check;
 alter table public.projects add constraint projects_status_check

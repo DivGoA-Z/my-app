@@ -178,6 +178,16 @@ function CardMenu({ c, history, views, onOpenDesign, onOpenCutList, moveTo, onSe
 }
 
 
+// §165: the design agent made this customer. The column, not the name
+// ("AI draft · ..."), so it stays after the designer renames it.
+function AiBadge() {
+  return (
+    <span title="Made by the design assistant" className="inline-flex h-5 shrink-0 items-center rounded-full bg-muted px-2 text-[11px] font-semibold text-muted-foreground">
+      AI
+    </span>
+  );
+}
+
 function StagePill({ status }: { status: LeadStatus }) {
   return (
     <span className={cn('inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-semibold', STAGE_META[status].pill)}>
@@ -359,7 +369,7 @@ export function CustomersPage({
                               onClick={() => onOpenDesign(c.id)}
                               className="min-w-0 flex-1 text-left"
                             >
-                              <span className="block truncate text-[15px] font-semibold">{c.clientName}</span>
+                              <span className="flex items-center gap-1.5"><span className="truncate text-[15px] font-semibold">{c.clientName}</span>{c.madeByAi && <AiBadge />}</span>
                               <span className="block truncate text-[13px] text-muted-foreground">{c.locality || '—'}</span>
                             </button>
                             <CardMenu c={c} history={quoteHistories[c.id] ?? []} views={panoramas[c.id] ?? []} onOpenDesign={onOpenDesign} onOpenCutList={onOpenCutList} moveTo={moveTo} onSetDate={setDating} onNotes={setNoting} onEdit={setEditingDetails} onPanorama={setPanorama} onDelete={removeCustomer} />
@@ -402,7 +412,7 @@ export function CustomersPage({
               return (
                 <article key={c.id} className="flex items-center gap-3 rounded-xl bg-card shadow-card p-3.5">
                   <button type="button" onClick={() => onOpenDesign(c.id)} className="min-w-0 flex-1 text-left">
-                    <span className="block truncate text-base font-semibold">{c.clientName}</span>
+                    <span className="flex items-center gap-1.5"><span className="truncate text-base font-semibold">{c.clientName}</span>{c.madeByAi && <AiBadge />}</span>
                     <span className={cn('block truncate text-[13px]', a.late ? 'font-semibold text-warning-foreground' : 'text-muted-foreground')}>
                       {[c.locality, a.text].filter(Boolean).join(' · ')}
                     </span>

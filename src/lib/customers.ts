@@ -32,6 +32,9 @@ export interface NewLeadInput {
   locality: string;
   assignedTo?: string;
   notes?: string;
+  // §165: only the design agent sets it. Sent only when true, so adding a
+  // customer in the app still works before schema.sql adds the column.
+  madeByAi?: boolean;
 }
 
 // Every new customer starts life as a 'Lead' — that's the entry point
@@ -55,11 +58,13 @@ export async function createCustomer(
     statusChangedAt: now,
     assignedTo: input.assignedTo,
     notes: input.notes,
+    madeByAi: input.madeByAi ? true : undefined,
     createdAt: now,
     updatedAt: now,
   };
 
-  const { error } = await supabase.from('projects').insert(projectToRow(newProject, businessId));
+  const row = { ...projectToRow(newProject, businessId), ...(input.madeByAi ? { made_by_ai: true } : {}) };
+  const { error } = await supabase.from('projects').insert(row);
   if (error) {
     throw new Error(`Failed to create customer: ${error.message}`);
   }

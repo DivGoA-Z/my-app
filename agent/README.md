@@ -47,7 +47,36 @@ wherever possible, budget around ₹2.5 lakh."
 
 The agent saves each attempt as a NEW customer called **AI draft ·
 <name>**; it never changes an existing customer. Open it from
-**Customers**, check it, and delete the customer if you don't want it.
+**Customers** (it has a grey **AI** tag), check it, and delete the
+customer if you don't want it. Rename it freely: the tag is stored on
+the customer (`projects.made_by_ai`, §165), not in the name.
+
+## Which login
+
+Use a separate login for the agent, linked to the business, not the
+owner's: its password sits in `.env` as plain text, and a separate one
+can be switched off alone (docs/DEPLOY.md, "Step 2 → B"). What the
+agent made is known from `made_by_ai`, whichever login it used.
+
+## How much each business uses it
+
+In Supabase's SQL editor (the owner sees every business there):
+
+```sql
+select b.name as business,
+       count(*) as ai_drafts,
+       count(*) filter (where p.status <> 'Lead') as moved_on,
+       count(distinct q.project_id) as quoted
+from projects p
+join businesses b on b.id = p.business_id
+left join quotes q on q.project_id = p.id
+where p.made_by_ai
+group by b.name
+order by ai_drafts desc;
+```
+
+`moved_on` counts AI drafts the business moved past Lead; `quoted`,
+those with a frozen quote.
 
 ## Tools
 

@@ -95,6 +95,19 @@ describe('Customers', () => {
   });
 });
 
+describe('Made by AI (§165)', () => {
+  it('only a customer the design agent made carries the AI badge', async () => {
+    resetStore();
+    rows = [customer('m', 'Lead', { clientName: 'Renamed by designer', madeByAi: true }), customer('h', 'Lead')];
+    render(<CustomersPage onOpenDesign={() => {}} />);
+    expect((await screen.findAllByText('Renamed by designer')).length).toBeGreaterThan(0);
+    const badges = screen.getAllByTitle('Made by the design assistant');
+    // One customer, shown in both the board and the list.
+    expect(badges.length).toBeGreaterThan(0);
+    for (const b of badges) expect(b.closest('article')).toHaveTextContent('Renamed by designer');
+  });
+});
+
 describe('Customer notes (§96)', () => {
   it('a new customer can be added with notes', async () => {
     const user = userEvent.setup();

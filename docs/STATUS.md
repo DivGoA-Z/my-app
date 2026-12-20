@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 18 Dec 2026 (§152–§164 added; earlier sections not
+**Last updated:** 20 Dec 2026 (§152–§165 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -139,7 +139,7 @@ re-checked). Everything is on `main`.
   (§159); stools and chairs, charged only if ticked (§160).
 - Settings → **Fitting a wall**: filler and custom-width limits (§163).
 
-**Kitchen design agent** (§155, §161–§164)
+**Kitchen design agent** (§155, §161–§165)
 - Tools in `src/lib/designTools/`: list_catalogue, create_room,
   fill_run, fit_run, place_appliance, describe_design, run_checks,
   price. Code does the geometry; catalogue ids only.
@@ -147,12 +147,13 @@ re-checked). Everything is on `main`.
   unit, within the business's limits.
 - `agent/`: a local MCP server (stdio) offering them to Claude; signs in
   as a designer login; saves each attempt as a new customer
-  "AI draft · <name>".
+  "AI draft · <name>", marked `made_by_ai` (a grey **AI** tag on
+  Customers that survives renames, §165).
 - shadcn/ui throughout.
 
 ## Tests
 
-`npm test` (Vitest): **496 tests** in 71 files. Maths tests cover pricing, the cutting list, nesting,
+`npm test` (Vitest): **499 tests** in 72 files. Maths tests cover pricing, the cutting list, nesting,
 panels, the importer, physical depth, the pipeline rules, and the image
 brief with its plan and elevation drawings. Screen tests (React Testing Library) cover the rate card, boards,
 Cabinet Designer, charges, the Cutting List, the quote's version list,
@@ -161,8 +162,8 @@ still checked by eye.
 
 ## Your to-dos before using this branch
 
-0. **From 18 Dec (§152–§164):**
-   - Re-run `supabase/schema.sql` (surface patches, stool/chair types and
+0. **From 18 Dec (§152–§165):**
+   - Re-run `supabase/schema.sql` again (20 Dec: `projects.made_by_ai`). Earlier: surface patches, stool/chair types and
      library, `price_furniture`, `fit_rules`, the delete-customer guard).
    - Replace the catalogue: Catalogue → Cabinets → Bulk edit via Excel →
      upload `claude-reads/standard-inventory/standard-cabinets.xlsx`, tick
@@ -171,8 +172,8 @@ still checked by eye.
      default**. Set finishes (blank = your first) and appliance prices.
    - Settings → **Fitting a wall** → Save (100 / 300 / 1,000 unless you
      change them).
-   - For the agent: `AGENT_EMAIL` / `AGENT_PASSWORD` in `.env`, then
-     connect Claude (agent/README.md).
+   - For the agent: done 20 Dec (its own login, linked to `biz_default`,
+     in `.env`). Still to do: connect Claude (agent/README.md).
 00. **From 23 Nov (§139–§151):**
    - Re-run `supabase/schema.sql`. It adds appliance `appearance`,
      `render_prompts.send_colour_preview`, `standard_sizes`,

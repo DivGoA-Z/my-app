@@ -55,6 +55,10 @@ export interface CustomerProject {
   lostNote?: string;
   installDate?: string;      // YYYY-MM-DD
   statusChangedAt?: string;  // ISO 8601; when `status` last changed
+  // §165: made by the design agent. Set only when the customer is created
+  // (createCustomer), never by the project save, so renaming the customer
+  // or editing the design keeps it.
+  madeByAi?: boolean;
   createdAt: string;         // ISO 8601 date string
   updatedAt: string;         // ISO 8601 date string
 }
