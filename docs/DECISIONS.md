@@ -9494,3 +9494,65 @@ and the other into it as a member; approving twice is refused;
 functions, and fails at check 4 when the guard is removed. Screen tests
 in `SignupsPage.test.tsx`. Not seen in a browser; not run in the real
 Supabase.
+
+## §167 The setup screen (29 Dec 2026)
+
+**Asked:** after approval (§166), a step-by-step setup screen, the
+user's choice over improving the Getting started list alone.
+
+**What:** shown on sign-in while `businesses.setup_finished_at` is null.
+Five steps: **Your business** (the Business and Logo cards from
+Settings, moved unchanged into `settings/BusinessDetailsCards.tsx` so
+both screens edit the same thing the same way), **Your main rates**,
+**Your catalogue** (what came with the account; a way to the Catalogue
+page), **Fitting a wall** (§163's card) and **Done** (what's set, what
+isn't, and how colleagues join). Nothing is required: **Next** skips;
+**Finish later** puts it off for this visit only (App state), so it's
+back on the next load, and Home shows **Continue setup** meanwhile;
+**Finish and start designing** sets `setup_finished_at`, on every
+device. The open step is remembered per business in localStorage, a
+convenience; what's done is never stored there, it's the saved
+settings themselves.
+
+**Main rates** (`lib/keyRates.ts`): site labour (₹/sq ft), fabrication
+(₹/cabinet), hinge (each), drawer channel (pair), and every board line
+**per 8 × 4 ft sheet**, which is how the trade buys board, converted to
+the Rate card's ₹/m² (§42) and shown next to it. Unchanged numbers
+write nothing: a board whose sheet price is untouched keeps its exact
+₹/m² (rounding through a sheet price would move it by a rupee and make
+a sample rate look edited). Everything else stays on the Rate card.
+*Known gap, not changed:* the sample-rates banner (§2's placeholder
+rule) goes once ANY rate differs from the seed, so changing these few
+hides it while baskets, glass and the rest are still samples. The step
+says so in words; a per-rate "still a sample" marker would be the fix.
+
+**Unsaved edits:** each card keeps its own draft, lost when its step
+goes. Rather than make Next save (the cards have their own Save, and
+some refuse bad values), each card marks itself unsaved in its own
+event handlers (`store/unsavedEdits.ts`; never an effect), and leaving
+a step with a mark asks **Leave without saving?**.
+
+**Existing businesses never see it.** The column is added WITH a
+default of now(), which fills every existing row, then the default is
+dropped, so a business approved later starts null. Re-running is safe:
+the add is skipped, and dropping an absent default does nothing.
+Reading it can't trap anyone: a missing column, any error, or the demo
+(§138) means "not due" (`fetchBusinessFlags`, one round trip with the
+demo flag, before the first screen renders, so Home never flashes
+first).
+
+**Getting started** gains **Add your business details** (done once
+there's a phone number) and is hidden while setup is unfinished, since
+it covers the same ground. Its catalogue step still ticks itself for a
+new business (the starter copy counts); left as it is.
+
+**Not built:** adding colleagues from the app (they sign up; the owner
+adds them on Sign-ups); a guided Workshop step (it needs the carpenter,
+not the owner); a first-design walkthrough.
+
+**Tested:** `keyRates.test.ts` (sheet ↔ m², unchanged writes nothing,
+the rest untouched), `SetupScreen.test.tsx` (five steps, saving a sheet
+price, the unsaved-changes question, Finish later), `businessFlags.test.ts`
+(due, finished, demo, missing column); the column's backfill against a
+local Postgres (§166's run: existing businesses finished, a new one
+null). Not seen in a browser.

@@ -34,6 +34,7 @@ import {
   saveBusinessProfile,
   uploadBusinessLogo,
   type BusinessProfile,
+  fetchBusinessFlags,
 } from '../lib/businessProfile';
 
 interface AuthStore {
@@ -56,6 +57,11 @@ interface AuthStore {
   // The public demo account (§138): read-only on the server; the app keeps
   // changes in this tab only (lib/demoMode.ts) and shows a banner.
   isDemo: boolean;
+  // The setup screen is due (§167): the business hasn't finished it.
+  needsSetup: boolean;
+  // Records it as finished (Finish, or "I'll do this later" on its last
+  // step) so it doesn't show again, on any device. Throws on failure.
+  finishSetup: () => Promise<void>;
   isLoading: boolean;
   error: string | null;
   // Idempotent — safe to call every time App.tsx mounts, including
@@ -99,12 +105,6 @@ async function fetchBusinessId(userId: string): Promise<string | null> {
 }
 
 
-// §138. A missing column (schema.sql not re-run yet) or any error means
-// "not the demo", so signing in never fails on this.
-async function fetchIsDemo(businessId: string): Promise<boolean> {
-  const { data, error } = await supabase.from('businesses').select('is_demo').eq('id', businessId).maybeSingle();
-  return !error && (data as { is_demo?: boolean } | null)?.is_demo === true;
-}
 
 let subscribed = false;
 
@@ -121,15 +121,15 @@ export const useAuthStore = create<AuthStore>((set) => {
   async function resolveSession(session: Session | null) {
     if (!session) {
       setDemoMode(false);
-      set({ session: null, businessId: null, businessName: null, businessProfile: null, isSuperAdmin: false, isDemo: false, isLoading: false, error: null });
+      set({ session: null, businessId: null, businessName: null, businessProfile: null, isSuperAdmin: false, isDemo: false, needsSetup: false, isLoading: false, error: null });
       return;
     }
     try {
       const businessId = await fetchBusinessId(session.user.id);
       // Before anything loads or saves: whether this is the demo.
-      const isDemo = businessId ? await fetchIsDemo(businessId) : false;
+      const { isDemo, needsSetup } = businessId ? await fetchBusinessFlags(businessId) : { isDemo: false, needsSetup: false };
       setDemoMode(isDemo);
-      set({ session, businessId, isDemo, isLoading: false, error: null });
+      set({ session, businessId, isDemo, needsSetup, isLoading: false, error: null });
       supabase
         .rpc('is_super_admin')
         .then(({ data }) => set({ isSuperAdmin: data === true }), () => set({ isSuperAdmin: false }));
@@ -155,6 +155,7 @@ export const useAuthStore = create<AuthStore>((set) => {
     businessProfile: null,
     isSuperAdmin: false,
     isDemo: false,
+    needsSetup: false,
     passwordRecovery: OPENED_RECOVERY_LINK,
     recoveryLinkError: LINK_ERROR,
     isLoading: true,
@@ -178,6 +179,16 @@ export const useAuthStore = create<AuthStore>((set) => {
         if (event === 'PASSWORD_RECOVERY') set({ passwordRecovery: true });
         void resolveSession(session);
       });
+    },
+
+    finishSetup: async () => {
+      const { businessId } = useAuthStore.getState();
+      if (!businessId) throw new Error('No business found for this account.');
+      const { data, error } = await supabase.from('businesses').update({ setup_finished_at: new Date().toISOString() }).eq('id', businessId).select('id');
+      if (error) throw new Error(error.message);
+      // RLS refuses an update as "0 rows", not as an error.
+      if (!data || data.length === 0) throw new Error('Not saved: this login may not change the business.');
+      set({ needsSetup: false });
     },
 
     saveBusinessDetails: async (patch) => {

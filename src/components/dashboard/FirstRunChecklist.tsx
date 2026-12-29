@@ -27,6 +27,8 @@ import { cn } from '@/lib/utils';
 
 export interface FirstRunChecklistProps {
   businessId: string | null;
+  // §167: the quote PDF's header has a phone number (Settings → Business).
+  isBusinessDone: boolean;
   isRatesDone: boolean;
   isCatalogueDone: boolean;
   isFirstCustomerDone: boolean;
@@ -56,6 +58,7 @@ function readDismissed(businessId: string | null): boolean {
 
 export function FirstRunChecklist({
   businessId,
+  isBusinessDone,
   isRatesDone,
   isCatalogueDone,
   isFirstCustomerDone,
@@ -67,7 +70,7 @@ export function FirstRunChecklist({
 }: FirstRunChecklistProps) {
   const [dismissed, setDismissed] = useState(() => readDismissed(businessId));
 
-  const allDone = isRatesDone && isCatalogueDone && isFitRulesDone && isFirstCustomerDone;
+  const allDone = isBusinessDone && isRatesDone && isCatalogueDone && isFitRulesDone && isFirstCustomerDone;
   if (allDone || dismissed) return null;
 
   function dismiss() {
@@ -86,13 +89,20 @@ export function FirstRunChecklist({
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
           <h2 className="text-[17px] font-semibold">Getting started</h2>
-          <p className="text-[13px] text-muted-foreground">Four things worth doing before sending your first real quote.</p>
+          <p className="text-[13px] text-muted-foreground">Five things worth doing before sending your first real quote.</p>
         </div>
         <Button variant="ghost" size="touch" onClick={dismiss}>
           Skip
         </Button>
       </div>
 
+      <ChecklistStep
+        done={isBusinessDone}
+        label="Add your business details"
+        description="Your phone number, logo and GSTIN, printed at the top of every quote."
+        actionLabel="Open settings"
+        onAction={onOpenSettings}
+      />
       <ChecklistStep
         done={isRatesDone}
         label="Add your rates"

@@ -13,6 +13,7 @@ import { SectionCard } from '../common/SectionCard';
 import { NumberField } from '../common/EditPanel';
 import { Button } from '../ui/button';
 import { useLayoutStore } from '../../store/layoutStore';
+import { useUnsavedEdits } from '../../store/unsavedEdits';
 import { DEFAULT_FIT_RULES, fitRulesProblem, type FitRules } from '../../lib/fitWall';
 
 export function FitRulesCard() {
@@ -22,13 +23,18 @@ export function FitRulesCard() {
   const [busy, setBusy] = useState(false);
   const shown = draft ?? stored ?? DEFAULT_FIT_RULES;
   const problem = fitRulesProblem(shown);
-  const edit = (patch: Partial<FitRules>) => setDraft({ ...shown, ...patch });
+  const mark = useUnsavedEdits((s) => s.mark);
+  const edit = (patch: Partial<FitRules>) => {
+    setDraft({ ...shown, ...patch });
+    mark('fitRules', true);
+  };
 
   async function save() {
     setBusy(true);
     try {
       await saveFitRules(shown);
       setDraft(null);
+      mark('fitRules', false);
       toast.success('Saved', { description: 'New wall runs will be fitted this way.' });
     } catch (err) {
       toast.error("Couldn't save", { description: err instanceof Error ? err.message : undefined });
@@ -57,7 +63,10 @@ export function FitRulesCard() {
               Save
             </Button>
             {draft && (
-              <Button size="sm" variant="ghost" onClick={() => setDraft(null)} disabled={busy}>
+              <Button size="sm" variant="ghost" onClick={() => {
+                  setDraft(null);
+                  mark('fitRules', false);
+                }} disabled={busy}>
                 Cancel
               </Button>
             )}

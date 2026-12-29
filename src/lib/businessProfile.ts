@@ -139,3 +139,20 @@ async function deleteLogoFile(url: string) {
   if (i < 0) return;
   await supabase.storage.from(LOGO_BUCKET).remove([url.slice(i + marker.length)]);
 }
+
+// §138. A missing column (schema.sql not re-run yet) or any error means
+// "not the demo", so signing in never fails on this. Read with it, in the
+// same round trip, whether the setup screen is still due (§167):
+// setup_finished_at null. A missing column or any error means "finished",
+// so a database where schema.sql hasn't been re-run never traps a
+// business on the setup screen; the demo never shows it.
+export async function fetchBusinessFlags(businessId: string): Promise<{ isDemo: boolean; needsSetup: boolean }> {
+  const both = await supabase.from('businesses').select('is_demo, setup_finished_at').eq('id', businessId).maybeSingle();
+  if (!both.error) {
+    const r = both.data as { is_demo?: boolean; setup_finished_at?: string | null } | null;
+    const isDemo = r?.is_demo === true;
+    return { isDemo, needsSetup: !isDemo && r !== null && r.setup_finished_at === null };
+  }
+  const { data, error } = await supabase.from('businesses').select('is_demo').eq('id', businessId).maybeSingle();
+  return { isDemo: !error && (data as { is_demo?: boolean } | null)?.is_demo === true, needsSetup: false };
+}

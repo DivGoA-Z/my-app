@@ -21,6 +21,7 @@ import { ProductionPage } from './components/production/ProductionPage';
 import { UsagePage } from './components/admin/UsagePage';
 import { PromptsPage } from './components/admin/PromptsPage';
 import { SignupsPage } from './components/admin/SignupsPage';
+import { SetupScreen } from './components/setup/SetupScreen';
 import { SettingsPage } from './components/settings/SettingsPage';
 import { useLayoutStore } from './store/layoutStore';
 import { useAuthStore } from './store/authStore';
@@ -120,6 +121,11 @@ function App() {
   const businessId = useAuthStore((s) => s.businessId);
   const authError = useAuthStore((s) => s.error);
   const authInit = useAuthStore((s) => s.init);
+  // §167: a business that hasn't finished the setup screen sees it on
+  // sign-in. "Finish later" (or leaving for the catalogue from it) puts it
+  // off for this visit only, so it's back on the next load until finished.
+  const needsSetup = useAuthStore((s) => s.needsSetup);
+  const [setupPutOff, setSetupPutOff] = useState(false);
 
   // Cmd+Z / Cmd+Shift+Z, app-wide (skipped while a text field has
   // focus — see the hook's own comment).
@@ -223,7 +229,21 @@ function App() {
   // any in-flight toast each time `view` changes.
   let content: React.ReactNode;
 
-  if (view === 'cutlist') {
+  if (needsSetup && !setupPutOff) {
+    content = (
+      <SetupScreen
+        onLater={() => {
+          setSetupPutOff(true);
+          navigate('home');
+        }}
+        onDone={() => navigate('home')}
+        onOpenCatalogue={() => {
+          setSetupPutOff(true);
+          navigate('catalogue');
+        }}
+      />
+    );
+  } else if (view === 'cutlist') {
     content = (
       // Keyed by the requested version so opening a different quote's
       // list starts fresh (the page picks its version once, on mount).
@@ -269,7 +289,7 @@ function App() {
     content = (
       <AppShell page={view} onNavigate={navigate}>
         {view === 'home' && (
-          <HomePage onOpenDesign={handleOpenCanvas} onNavigate={(p) => navigate(p)} />
+          <HomePage onOpenDesign={handleOpenCanvas} onNavigate={(p) => navigate(p)} onContinueSetup={needsSetup ? () => setSetupPutOff(false) : undefined} />
         )}
         {view === 'customers' && <CustomersPage onOpenDesign={handleOpenCanvas} onOpenCutList={openJobCutList} />}
         {view === 'production' && <ProductionPage onOpenDesign={handleOpenCanvas} onOpenCutList={openJobCutList} />}

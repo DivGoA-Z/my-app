@@ -15,7 +15,7 @@ Start on **Home**. It shows what needs attention today.
 - **Starting a new kitchen?** Press **New customer** (top right), fill in their details, then open their design from the **Customers** page.
 - **Continuing one?** Pick it under **Continue designing** on Home.
 
-If this is your first time, set up your business first: **Settings** (name, logo), **Rate card** (your prices), **Catalogue** and **Workshop**.
+If this is your first time, the app opens a **setup screen** first: your business details, your main rates, your catalogue and how walls are fitted. Every step can be skipped with **Next**; **Finish later** takes you to Home, where **Continue setup** opens it again. After that, check **Workshop** with your carpenter.
 
 ### 2. what are all these pages on the left?
 

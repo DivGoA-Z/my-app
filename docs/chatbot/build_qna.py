@@ -11,7 +11,7 @@ SYSTEM = (
 
 QA = [
 ('A', 'I just logged in. Where do I start?',
- 'Start on **Home**. It shows what needs attention today.\n\n- **Starting a new kitchen?** Press **New customer** (top right), fill in their details, then open their design from the **Customers** page.\n- **Continuing one?** Pick it under **Continue designing** on Home.\n\nIf this is your first time, set up your business first: **Settings** (name, logo), **Rate card** (your prices), **Catalogue** and **Workshop**.'),
+ 'Start on **Home**. It shows what needs attention today.\n\n- **Starting a new kitchen?** Press **New customer** (top right), fill in their details, then open their design from the **Customers** page.\n- **Continuing one?** Pick it under **Continue designing** on Home.\n\nIf this is your first time, the app opens a **setup screen** first: your business details, your main rates, your catalogue and how walls are fitted. Every step can be skipped with **Next**; **Finish later** takes you to Home, where **Continue setup** opens it again. After that, check **Workshop** with your carpenter.'),
 ('A', 'what are all these pages on the left?',
  "- **Home**: today's follow-ups and recent designs.\n- **Customers**: all customers by stage; open their designs here.\n- **Production**: approved jobs for the workshop.\n- **Catalogue**: your cabinets, appliances, finishes, handles, lights and pillar sizes.\n- **Rate card**: your prices.\n- **Workshop**: how your carpenter builds cabinets.\n- **Settings**: business details, logo, sign out.\n\nOn a phone, Home, Customers, Production and Catalogue are tabs at the bottom; the rest are under **More**."),
 ('A', 'how do I go back to the list of customers from the design?',

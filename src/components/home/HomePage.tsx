@@ -47,13 +47,17 @@ const ACTION_LABEL: Record<FollowUp['action'], string> = {
 export function HomePage({
   onOpenDesign,
   onNavigate,
+  onContinueSetup,
 }: {
   onOpenDesign: (projectId: string) => void;
   onNavigate: (page: 'customers' | 'catalogue' | 'rates' | 'settings' | 'signups') => void;
+  // §167: set while the setup screen is unfinished (put off with "Finish later").
+  onContinueSetup?: () => void;
 }) {
   const { customers, setCustomers, isLoading, error } = useCustomerList();
   const { saveInstallDate } = usePipelineActions(customers, setCustomers);
   const rateCard = useLayoutStore((s) => s.rateCard);
+  const businessPhone = useAuthStore((s) => s.businessProfile?.phone);
   const cabinetCatalog = useLayoutStore((s) => s.cabinetCatalog);
   const fitRules = useLayoutStore((s) => s.fitRules);
   const businessId = useAuthStore((s) => s.businessId);
@@ -136,17 +140,33 @@ export function HomePage({
 
       <WaitingSignupsNotice onReview={() => onNavigate('signups')} />
 
-      <FirstRunChecklist
-        businessId={businessId}
-        isRatesDone={!isPlaceholderRateCard(rateCard)}
-        isCatalogueDone={cabinetCatalog.length > 0}
-        isFirstCustomerDone={customers.length > 0}
-        isFitRulesDone={fitRules !== null}
-        onOpenRates={() => onNavigate('rates')}
-        onOpenCatalogue={() => onNavigate('catalogue')}
-        onOpenSettings={() => onNavigate('settings')}
-        onAddLead={() => setAdding(true)}
-      />
+      {onContinueSetup && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card p-4 shadow-card">
+          <div className="flex flex-col gap-0.5">
+            <p className="text-[15px] font-semibold">Finish setting up your account</p>
+            <p className="text-[13px] text-muted-foreground">Your business details, main rates and how walls are fitted. A few minutes.</p>
+          </div>
+          <Button size="touch" onClick={onContinueSetup}>
+            Continue setup
+          </Button>
+        </section>
+      )}
+
+      {/* Hidden while the setup screen is unfinished: it covers the same ground (§167). */}
+      {!onContinueSetup && (
+        <FirstRunChecklist
+          businessId={businessId}
+          isBusinessDone={Boolean(businessPhone)}
+          isRatesDone={!isPlaceholderRateCard(rateCard)}
+          isCatalogueDone={cabinetCatalog.length > 0}
+          isFirstCustomerDone={customers.length > 0}
+          isFitRulesDone={fitRules !== null}
+          onOpenRates={() => onNavigate('rates')}
+          onOpenCatalogue={() => onNavigate('catalogue')}
+          onOpenSettings={() => onNavigate('settings')}
+          onAddLead={() => setAdding(true)}
+        />
+      )}
 
       {/* PRINCIPLES: the placeholder disclosure never goes away until the
           business replaces the seeded rates. */}

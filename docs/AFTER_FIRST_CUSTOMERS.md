@@ -72,18 +72,19 @@ what has to be true before customer #1 is onboarded by hand.
       against what 360° photos and quote PDFs use. Decided 5 Oct 2026:
       both this and the domain before the first few customers; stay on
       the free plan and `workers.dev` until then.
-- [ ] **A "set a new password" screen.** Supabase's password-recovery
-      email signs a person in but the app has nowhere to choose a new
-      password, so today a forgotten password is reset by hand in SQL
-      (`docs/DEPLOY.md`). Needed before businesses manage their own logins.
+- [x] **A "set a new password" screen.** Built (§133, SetNewPasswordScreen):
+      the recovery email's link opens "Set a new password". *Corrected
+      29 Dec 2026: this was still unticked here after it was built.*
 
 ## Parked until a few customers are onboarded
 
-- **Self-serve sign-up** and a first-run walkthrough for a new
-  business. Billing and SaaS pricing are an open decision
+- **Self-serve sign-up.** Approval stays by hand, but is now a click on
+  the Sign-ups page (§166), and a new business gets a setup screen
+  (§167). Billing and SaaS pricing are an open decision
   (`docs/PRINCIPLES.md`).
-- **Real rates.** Each business enters its own. Possibly a guided "set
-  your rates" step during onboarding.
+- **Real rates.** Each business enters its own. The setup screen's
+  **Your main rates** step (§167) asks for the few that move a quote
+  most; the rest are on the Rate card.
 - **Shared / global catalogue toggle.** The shape is in
   `docs/PRINCIPLES.md`; it needs real businesses to know what they'd
   share.
