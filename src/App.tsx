@@ -20,6 +20,7 @@ import { CustomersPage } from './components/customers/CustomersPage';
 import { ProductionPage } from './components/production/ProductionPage';
 import { UsagePage } from './components/admin/UsagePage';
 import { PromptsPage } from './components/admin/PromptsPage';
+import { SignupsPage } from './components/admin/SignupsPage';
 import { SettingsPage } from './components/settings/SettingsPage';
 import { useLayoutStore } from './store/layoutStore';
 import { useAuthStore } from './store/authStore';
@@ -52,6 +53,7 @@ type View =
   | 'settings'
   | 'usage'
   | 'prompts'
+  | 'signups'
   | 'canvas'
   | 'designer'
   | 'present'
@@ -68,6 +70,7 @@ const SCREEN_NAMES: Record<View, string> = {
   settings: 'Settings',
   usage: 'Usage',
   prompts: 'Prompts',
+  signups: 'Sign-ups',
   canvas: 'Design editor',
   designer: 'Cabinet Designer',
   present: 'Present',
@@ -260,7 +263,8 @@ function App() {
     view === 'workshop' ||
     view === 'settings' ||
     view === 'usage' ||
-    view === 'prompts'
+    view === 'prompts' ||
+    view === 'signups'
   ) {
     content = (
       <AppShell page={view} onNavigate={navigate}>
@@ -291,6 +295,7 @@ function App() {
         {view === 'settings' && <SettingsPage />}
         {view === 'usage' && <UsagePage />}
         {view === 'prompts' && <PromptsPage />}
+        {view === 'signups' && <SignupsPage />}
         {view === 'catalogue' && (
           <div className="flex flex-col gap-5 px-4 py-6 md:px-8 lg:px-10 lg:py-8">
             {/* Opened from inside a design: one tap back, and it floats, so

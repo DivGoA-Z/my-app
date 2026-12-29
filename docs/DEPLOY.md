@@ -26,6 +26,16 @@ Changing them later needs a **redeploy** (they're read at build time).
 Everything you need while adding someone is in this section. The setup
 you do once is in the next section.
 
+**Easiest (§166): the app's Sign-ups page.** Signed in as yourself,
+open **Sign-ups** in the menu (Home also says "N people are waiting for
+access"). For each person choose **A new business** (its name filled
+from their form; edit it) or **Joins an existing business**, then
+approve. It runs the same steps as the SQL below. The page shows only
+to a super admin; if it's missing, add yourself once in the SQL editor:
+`insert into super_admins (user_id) select id from auth.users where email = '<your email>';`
+
+The SQL below still works, and is what to use if the page can't.
+
 ### The three things
 
 | Thing | What it is | Its id looks like |
@@ -130,7 +140,8 @@ order by b.name, u.email;
 
 The sign-in screen has **Create an account**. It creates a login and
 nothing else; the person waits until you add them (quick guide above).
-Nothing in the browser can create or join a business.
+Nothing in the browser can create or join a business, except a super
+admin approving someone on the Sign-ups page (§166).
 
 Do these once, in this order:
 

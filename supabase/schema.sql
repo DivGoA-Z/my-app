@@ -2032,7 +2032,11 @@ end $$;
 -- Runs as the caller. An app login may only name its OWN business: RLS
 -- alone would just make another business's save a silent no-op (its rows
 -- are invisible), so this refuses outright instead. The owner's SQL-editor
--- session has no app login (auth.uid() is null) and may name any.
+-- session may name any, and so may approval run from the app's Sign-ups
+-- page (§166): admin_approve_signup is SECURITY DEFINER, so in here it
+-- runs as the tables' owner, not as an app role. The test is therefore the
+-- ROLE, not auth.uid() (which that page's caller does have; checking it
+-- refused every in-app approval).
 create or replace function public.save_catalog_default(p_business text)
 returns integer
 language plpgsql
@@ -2042,7 +2046,7 @@ declare
   saved integer := 0;
   n integer;
 begin
-  if auth.uid() is not null and p_business is distinct from public.current_business_id() then
+  if current_user in ('anon', 'authenticated') and p_business is distinct from public.current_business_id() then
     raise exception 'You can only save your own business''s default.' using errcode = 'insufficient_privilege';
   end if;
   delete from public.catalog_defaults where business_id = p_business;
@@ -2730,3 +2734,83 @@ revoke execute on function public.demo_rename_ids(jsonb) from public, anon, auth
 drop trigger if exists refuse_delete_quoted_customer on public.projects;
 create trigger refuse_delete_quoted_customer before delete on public.projects
   for each row execute function public.refuse_delete_quoted_customer();
+
+-- ============================================================
+-- SIGN-UPS AND APPROVAL IN THE APP (§166)
+-- ============================================================
+-- The software owner's Sign-ups page: who is waiting, and approving them
+-- with one click instead of the SQL editor. Approval is still by hand
+-- (AFTER_FIRST_CUSTOMERS.md, "hand-onboard first"); only the typing went.
+-- Both functions check is_super_admin() themselves, like the Usage page's
+-- (§132): hiding the page from others is convenience, not the guard. Not
+-- a data bypass (§107): neither reads or writes any business's customers,
+-- quotes or catalogue; approval runs the same approve_new_business.
+
+create or replace function public.admin_waiting_signups()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_super_admin() then raise exception 'Not allowed'; end if;
+  return jsonb_build_object(
+    'waiting', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'userId', u.id,
+        'email', u.email,
+        'name', u.raw_user_meta_data->>'full_name',
+        'businessName', u.raw_user_meta_data->>'business_name',
+        'signedUpAt', u.created_at,
+        'emailConfirmed', u.email_confirmed_at is not null
+      ) order by u.created_at desc)
+      from auth.users u
+      where not exists (select 1 from public.business_users b where b.user_id = u.id)
+    ), '[]'::jsonb),
+    -- For "joins an existing business": every real one (not the starter master).
+    'businesses', coalesce((
+      select jsonb_agg(jsonb_build_object('id', b.id, 'name', b.name) order by b.name)
+      from public.businesses b where b.id <> 'biz_starter'
+    ), '[]'::jsonb)
+  );
+end $$;
+
+-- p_business null: a NEW business (approve_new_business: owner, starter
+-- catalogue copied and saved as its default). Otherwise the person joins
+-- that existing business as a member. Returns the business id.
+create or replace function public.admin_approve_signup(p_user uuid, p_business text default null, p_name text default null)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_super_admin() then raise exception 'Not allowed'; end if;
+  if p_business is null then
+    return public.approve_new_business(p_user, p_name);
+  end if;
+  if p_business = 'biz_starter' then raise exception 'Choose a real business.'; end if;
+  if not exists (select 1 from public.businesses where id = p_business) then
+    raise exception 'No business with id %.', p_business;
+  end if;
+  if exists (select 1 from public.business_users where user_id = p_user) then
+    raise exception 'That user already belongs to a business.';
+  end if;
+  insert into public.business_users (business_id, user_id, role) values (p_business, p_user, 'member');
+  return p_business;
+end $$;
+
+revoke execute on function public.admin_waiting_signups() from public, anon;
+revoke execute on function public.admin_approve_signup(uuid, text, text) from public, anon;
+grant execute on function public.admin_waiting_signups() to authenticated;
+grant execute on function public.admin_approve_signup(uuid, text, text) to authenticated;
+
+-- The setup screen (§167): when the owner finished (or skipped) it. Null
+-- = show it. Added WITH a default so every business that already exists
+-- is filled in as finished (they never had a setup screen); the default
+-- is then dropped, so a business approved from now on starts null.
+-- Re-running is safe: "if not exists" skips the add, and dropping a
+-- default that's already gone does nothing.
+alter table public.businesses add column if not exists setup_finished_at timestamptz default now();
+alter table public.businesses alter column setup_finished_at drop default;

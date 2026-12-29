@@ -30,6 +30,7 @@ import {
   X,
   Gauge,
   Wand2,
+  UserPlus,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import {
@@ -39,7 +40,7 @@ import {
 } from '../inventory/catalogueSections';
 import { cn } from '@/lib/utils';
 
-export type ShellPage = 'home' | 'customers' | 'production' | 'catalogue' | 'rates' | 'workshop' | 'settings' | 'usage' | 'prompts';
+export type ShellPage = 'home' | 'customers' | 'production' | 'catalogue' | 'rates' | 'workshop' | 'settings' | 'usage' | 'prompts' | 'signups';
 
 const NAV: { page: ShellPage; label: string; Icon: typeof Home }[] = [
   { page: 'home', label: 'Home', Icon: Home },
@@ -54,8 +55,10 @@ const NAV: { page: ShellPage; label: string; Icon: typeof Home }[] = [
   { page: 'usage', label: 'Usage', Icon: Gauge },
   // The software owner's prompt lab (§137); filtered out for everyone else.
   { page: 'prompts', label: 'Prompts', Icon: Wand2 },
+  // The software owner's approvals (§166); filtered out for everyone else.
+  { page: 'signups', label: 'Sign-ups', Icon: UserPlus },
 ];
-const ADMIN_PAGES: ShellPage[] = ['prompts'];
+const ADMIN_PAGES: ShellPage[] = ['prompts', 'signups'];
 
 // The phone's four tabs; the rest live under "More".
 const PHONE_TABS: ShellPage[] = ['home', 'customers', 'production', 'catalogue'];

@@ -9439,3 +9439,58 @@ password is stored at all.
 **Tested:** `src/lib/madeByAi.test.ts` (sent only when true; projectToRow
 never writes it; read back on load); the AI tag in
 `HomeAndCustomers.test.tsx`. Not seen in a browser.
+
+## §166 Approving sign-ups in the app (29 Dec 2026)
+
+**Asked:** focus on onboarding a business. Chosen with the user: keep
+approval by hand (AFTER_FIRST_CUSTOMERS.md, "hand-onboard first", 3 Oct)
+but make it easy; then a step-by-step setup screen (§167). Rejected:
+fully self-serve sign-up, which would change the roadmap
+(PRINCIPLES.md) and needs the isolation check run in the real Supabase,
+backups and an email sender first.
+
+**What:** a **Sign-ups** page, shown only to a super admin (like
+Prompts). Each waiting person: name, email, the business name they
+typed, sign-up date, and a warning if their email isn't confirmed (they
+can't sign in until it is, but approving first is fine). Two choices:
+**A new business** (name prefilled from the form, editable; runs
+`approve_new_business`, so the starter catalogue is copied and saved as
+its default) or **Joins an existing business** (a member). Home shows
+"N people are waiting for access" to the super admin. The waiting
+screen rechecks every 30 s while visible and on return to the tab.
+
+**Database:** `admin_waiting_signups()` and `admin_approve_signup(user,
+business?, name?)`, SECURITY DEFINER, each checking `is_super_admin()`
+itself, granted to `authenticated`, as the Usage page's functions
+(§132). Not a data bypass (§107): neither reads or writes any
+business's customers, quotes or catalogue beyond what approval always
+did.
+
+**Joining is never the default**, even when the typed name matches a
+business (ignoring case and spaces): anyone can type any name, and a
+member sees and changes all that business's customers and quotes. The
+match is shown as a hint; choosing it asks for confirmation.
+
+**Broke on the first local run:** `save_catalog_default` refused
+("You can only save your own business's default"). Its guard let only a
+caller with no app login (auth.uid() null, the SQL editor) name another
+business, but approval from the app has the super admin's auth.uid().
+The guard now tests the role: an app role (`anon`, `authenticated`) may
+only name its own business; inside a SECURITY DEFINER function the role
+is the tables' owner. The app's own "Save as my default" is unchanged,
+and an app login naming another business is still refused (checked).
+
+**Not built:** an email to the owner on sign-up (needs an email
+service; the Home notice stands in); declining a sign-up (they just
+stay waiting); a business adding its own staff (a colleague signs up
+and the owner adds them to the business here).
+
+**Tested:** against a local Postgres 14 with stand-ins for Supabase's
+`auth` and `storage`: schema.sql loads and re-runs cleanly; a non-admin
+is refused both functions; the owner lists two waiting, approves one as
+a new business (12 starter cabinets copied, `setup_finished_at` null)
+and the other into it as a member; approving twice is refused;
+`isolation_check.sql` passes, with check 4 extended to the two new
+functions, and fails at check 4 when the guard is removed. Screen tests
+in `SignupsPage.test.tsx`. Not seen in a browser; not run in the real
+Supabase.

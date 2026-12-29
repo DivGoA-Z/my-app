@@ -236,7 +236,7 @@ Open it from the editor's **Cutting list** button, a customer card's menu (**…
 
 **Present** (editor top bar, or **…** → **Present to customer** on a phone): **3D walkthrough** / **Floor plan**, nothing can be moved, price hidden until **Reveal price** (then **Hide price**). **Back to design** returns.
 
-**Signing in:** email and password → **Sign in**. A new person can use **Create an account** (name, business name, email, password). They confirm their email, then wait on **Waiting for access** until the admin adds them to the business (or approves a new business); **Check again** refreshes.
+**Signing in:** email and password → **Sign in**. A new person can use **Create an account** (name, business name, email, password). They confirm their email, then wait on **Waiting for access** until the software's owner approves them, as a new business or into an existing one (by hand, usually within a working day). The page checks by itself every 30 seconds and opens the app once they're approved; **Check again** checks straight away. A business can't add its own staff yet: a colleague signs up with the same business name and asks the software's owner to add them.
 
 **Forgot password:** on the sign-in page, **Forgot password?** (under the password box) → type your sign-in email → **Send reset link**. Open the emailed link (it works once; check spam), then on **Set a new password** type it twice → **Save new password**. You stay signed in. If the link has expired, the sign-in page says so: send a new one.
 

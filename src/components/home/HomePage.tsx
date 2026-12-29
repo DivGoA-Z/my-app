@@ -14,6 +14,7 @@ import { Skeleton } from '../ui/skeleton';
 import { Alert, AlertDescription } from '../ui/alert';
 import { PageHeader } from '../shell/AppShell';
 import { FirstRunChecklist } from '../dashboard/FirstRunChecklist';
+import { WaitingSignupsNotice } from '../admin/WaitingSignupsNotice';
 import { InstallDateDialog, NewCustomerDialog } from '../customers/CustomerDialogs';
 import { useCustomerList, INR, formatShortDate, initials } from '../customers/customerData';
 import { usePipelineActions } from '../customers/usePipelineActions';
@@ -48,7 +49,7 @@ export function HomePage({
   onNavigate,
 }: {
   onOpenDesign: (projectId: string) => void;
-  onNavigate: (page: 'customers' | 'catalogue' | 'rates' | 'settings') => void;
+  onNavigate: (page: 'customers' | 'catalogue' | 'rates' | 'settings' | 'signups') => void;
 }) {
   const { customers, setCustomers, isLoading, error } = useCustomerList();
   const { saveInstallDate } = usePipelineActions(customers, setCustomers);
@@ -132,6 +133,8 @@ export function HomePage({
           </Button>
         }
       />
+
+      <WaitingSignupsNotice onReview={() => onNavigate('signups')} />
 
       <FirstRunChecklist
         businessId={businessId}

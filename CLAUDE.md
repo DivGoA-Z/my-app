@@ -135,7 +135,10 @@ no error).
   requests access** (§106): a new login is in no business, sees nothing
   and waits until it's linked by hand (`docs/DEPLOY.md`). Nothing in the
   browser may create or join a business; `approve_new_business()` (SQL
-  editor) does, with a copy of the master starter catalogue. Storage
+  editor) does, with a copy of the master starter catalogue. The one
+  exception is a super admin's **Sign-ups** page (§166), through
+  `admin_approve_signup`, which checks `is_super_admin()` itself;
+  `isolation_check.sql` check 4 proves others are refused. Storage
   buckets allow public read; writes go only into `<business_id>/...`,
   the business's own folder. Pass the business id into every upload
   path.

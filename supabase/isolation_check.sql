@@ -15,7 +15,8 @@
 --   2. A sees only A's customers, catalogue and default — none of B's, none
 --      of biz_default's, none of the master starter;
 --   3. A can't write into B's business: no insert, no update, no delete;
---   4. A can't create or join a business, or call the owner-only functions;
+--   4. A can't create or join a business, or call the owner-only functions
+--      (including the Sign-ups page's, §166);
 --   5. A can write files only under A's own folder;
 --   6. "Go back to my default" restores an edited price and a deleted item,
 --      and keeps an item added since;
@@ -126,6 +127,18 @@ begin
     perform public.save_catalog_default(b);
     raise exception '4: A saved B''s default';
   exception when insufficient_privilege then null; end;
+  -- §166, the Sign-ups page's functions: they refuse anyone but a super
+  -- admin themselves ('Not allowed'), so A can't list sign-ups, approve
+  -- C, or join B. (The '4: ...' exceptions re-raise: only 'Not allowed'
+  -- counts as refused.)
+  begin
+    perform public.admin_waiting_signups();
+    raise exception '4: A listed the waiting sign-ups';
+  exception when raise_exception then if sqlerrm <> 'Not allowed' then raise; end if; end;
+  begin
+    perform public.admin_approve_signup('00000000-0000-4000-8000-00000000000c', b);
+    raise exception '4: A added someone to B';
+  exception when raise_exception then if sqlerrm <> 'Not allowed' then raise; end if; end;
   raise notice '4. Creating/joining a business and owner-only functions: refused. OK';
 
   -- 5. Files
