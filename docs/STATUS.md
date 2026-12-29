@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 29 Dec 2026 (§152–§168 added; earlier sections not
+**Last updated:** 29 Dec 2026 (§152–§169 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -161,7 +161,7 @@ re-checked). Everything is on `main`.
 
 ## Tests
 
-`npm test` (Vitest): **520 tests** in 77 files. Maths tests cover pricing, the cutting list, nesting,
+`npm test` (Vitest): **526 tests** in 78 files. Maths tests cover pricing, the cutting list, nesting,
 panels, the importer, physical depth, the pipeline rules, and the image
 brief with its plan and elevation drawings. Screen tests (React Testing Library) cover the rate card, boards,
 Cabinet Designer, charges, the Cutting List, the quote's version list,
@@ -170,7 +170,10 @@ still checked by eye.
 
 ## Your to-dos before using this branch
 
-0. **From 29 Dec (§166–§167, onboarding):**
+0. **From 29 Dec (§166–§169, onboarding):**
+   - Supabase → Authentication → URL Configuration: **Site URL** = the
+     live address (it was a preview copy); add live, preview and
+     `http://localhost:5173` to **Redirect URLs** (DEPLOY.md).
    - Re-run `supabase/schema.sql` (Sign-ups functions, `setup_finished_at`,
      the default-save guard, `checked_rates` for §168).
    - Rate card: the banner now lists every rate still at its sample price

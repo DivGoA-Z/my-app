@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { Button } from '../ui/button';
-import { Input } from '../ui/input';
+import { PasswordInput } from './PasswordInput';
 import { Label } from '../ui/label';
 import { Alert, AlertDescription } from '../ui/alert';
 
@@ -55,8 +55,7 @@ export function SetNewPasswordScreen() {
         </div>
         <Label className="flex flex-col items-stretch gap-1.5 text-[13px] font-semibold">
           New password
-          <Input
-            type="password"
+          <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
@@ -68,8 +67,7 @@ export function SetNewPasswordScreen() {
         </Label>
         <Label className="flex flex-col items-stretch gap-1.5 text-[13px] font-semibold">
           Type it again
-          <Input
-            type="password"
+          <PasswordInput
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             required

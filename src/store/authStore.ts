@@ -76,6 +76,10 @@ interface AuthStore {
   // Looks up the membership again without signing out — the "Check
   // again" button on the waiting screen, after the owner has approved.
   recheckAccess: () => Promise<void>;
+  // Sends the sign-up confirmation email again (an address not yet
+  // confirmed). Throws with Supabase's message (e.g. its once-a-minute
+  // limit). Says nothing about whether the address has an account.
+  resendConfirmation: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   // Password recovery (§133). sendPasswordReset emails a link back to this
   // site; opening it signs the person in with `passwordRecovery` set, and
@@ -252,6 +256,16 @@ export const useAuthStore = create<AuthStore>((set) => {
       // With "Confirm email" on, Supabase returns the user but no session;
       // onAuthStateChange takes over once they confirm and sign in.
       return { needsEmailConfirmation: !data.session };
+    },
+
+    resendConfirmation: async (email) => {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        // Same landing as signUp's link.
+        options: { emailRedirectTo: window.location.origin },
+      });
+      if (error) throw new Error(error.message);
     },
 
     recheckAccess: async () => {

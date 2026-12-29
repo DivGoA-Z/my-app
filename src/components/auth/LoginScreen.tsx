@@ -11,11 +11,22 @@
 // "Forgot password?" (§133) emails a reset link; opening it lands on
 // SetNewPasswordScreen. It always says "if an account exists…", so the
 // form can't be used to find out who has an account.
+//
+// Both "Check your email" screens offer **Resend the email**, and so does
+// a sign-in refused as "Email not confirmed" (29 Dec 2026). The sign-up
+// one says plainly that an address which already has an account gets NO
+// email: Supabase answers such a sign-up as if it had worked and sends
+// nothing, so as not to reveal who has an account, and that left the
+// person waiting for an email that never comes. The screen still doesn't
+// say whether THIS address has one.
 
 import { useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { PasswordInput } from './PasswordInput';
+import { ResendEmail } from './ResendEmail';
+import { friendlyEmailError } from '../../lib/emailErrors';
 import { Label } from '../ui/label';
 import { Alert, AlertDescription } from '../ui/alert';
 
@@ -27,6 +38,7 @@ export function LoginScreen() {
   const signIn = useAuthStore((s) => s.signIn);
   const signUp = useAuthStore((s) => s.signUp);
   const sendPasswordReset = useAuthStore((s) => s.sendPasswordReset);
+  const resendConfirmation = useAuthStore((s) => s.resendConfirmation);
   const recoveryLinkError = useAuthStore((s) => s.recoveryLinkError);
   const isLoading = useAuthStore((s) => s.isLoading);
   const signInError = useAuthStore((s) => s.error);
@@ -55,7 +67,7 @@ export function LoginScreen() {
       await sendPasswordReset(email);
       setResetSentTo(email.trim());
     } catch (err) {
-      setResetError(err instanceof Error ? err.message : 'Couldn’t send the email. Please try again.');
+      setResetError(err instanceof Error ? friendlyEmailError(err.message) : 'Couldn’t send the email. Please try again.');
     } finally {
       setIsSendingReset(false);
     }
@@ -79,7 +91,7 @@ export function LoginScreen() {
       // Otherwise Supabase signed them straight in, and App.tsx moves on
       // to the waiting-for-access screen.
     } catch (err) {
-      setSignUpError(err instanceof Error ? err.message : 'Could not create the account.');
+      setSignUpError(err instanceof Error ? friendlyEmailError(err.message) : 'Could not create the account.');
     } finally {
       setIsSigningUp(false);
     }
@@ -121,6 +133,7 @@ export function LoginScreen() {
                 If an account exists for <span className="font-semibold text-foreground">{resetSentTo}</span>, we’ve sent it a link
                 to set a new password. It can take a few minutes; check spam too. The link works once.
               </p>
+              <ResendEmail send={() => sendPasswordReset(resetSentTo)} />
               <Button variant="outline" size="touch-lg" onClick={() => switchMode('sign-in')}>
                 Back to sign in
               </Button>
@@ -168,6 +181,11 @@ export function LoginScreen() {
               We sent a link to <span className="font-semibold text-foreground">{checkEmailFor}</span>. Open it to confirm
               your address, then sign in. Your account will then wait for approval before you can use it.
             </p>
+            <p className="text-[13px] text-muted-foreground">
+              No email after a few minutes? Check spam, then resend it. If this address already has an account, no new
+              email is sent: sign in instead, or use Forgot password on the sign-in page.
+            </p>
+            <ResendEmail send={() => resendConfirmation(checkEmailFor)} />
             <Button variant="outline" size="touch-lg" onClick={() => switchMode('sign-in')}>
               Back to sign in
             </Button>
@@ -227,8 +245,7 @@ export function LoginScreen() {
 
           <Label className="flex flex-col items-stretch gap-1.5 text-[13px] font-semibold">
             Password
-            <Input
-              type="password"
+            <PasswordInput
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -249,8 +266,15 @@ export function LoginScreen() {
 
           {error && (
             <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>
+                {!signingUp && /email not confirmed/i.test(error)
+                  ? 'This email address isn’t confirmed yet. Open the link in the email we sent when you created the account, or send it again.'
+                  : error}
+              </AlertDescription>
             </Alert>
+          )}
+          {!signingUp && error && /email not confirmed/i.test(error) && email.trim() && (
+            <ResendEmail key={email} startWaiting={false} send={() => resendConfirmation(email)} />
           )}
 
           {signingUp ? (

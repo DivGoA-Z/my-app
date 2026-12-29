@@ -9603,3 +9603,44 @@ by no warning.
 confirmed keys, added lines, edited-back), the Rate card banner (names,
 tags, confirm, disabled with unsaved edits), Home's count. Not seen in a
 browser.
+
+## §169 Sign-in help: see the password, resend the email (29 Dec 2026)
+
+**Asked**, while trying a test sign-up: a way to see the password while
+typing it; a way to resend an email that didn't arrive; and why two
+sign-ups with addresses already in use got no email.
+
+**Why no email:** an address that already has a confirmed account gets
+none. Supabase answers that sign-up exactly like a new one (no error, no
+session) and sends nothing, so the form can't be used to find out who
+has an account. The app showed "We sent a link". Rejected: detecting it
+(Supabase's reply for such an address has an empty `identities` list)
+and saying "this address already has an account", which would undo
+that protection, as the reset form deliberately does too (§133). Chosen:
+the check-your-email screen says that an address with an account gets
+no email and to sign in or reset instead, without saying whether this
+one has.
+
+**What:**
+- `auth/PasswordInput.tsx`: an eye button (**Show password** / **Hide
+  password**, `aria-pressed`) on sign-in, sign-up and both boxes of Set a
+  new password, each on its own. Hidden by default.
+- `auth/ResendEmail.tsx`: **Resend the email** on the sign-up and reset
+  check-your-email screens, waiting 60 s after each send with the
+  countdown on the button (Supabase allows one per minute per address,
+  and its built-in sender only a few an hour in all), and on the sign-in
+  form when Supabase refuses with "Email not confirmed", which is now
+  said plainly. Sign-up resend is `auth.resend({ type: 'signup' })`
+  with the same landing address as sign-up.
+- `lib/emailErrors.ts`: Supabase's rate-limit and wait messages in words.
+
+**Also found:** Supabase's Site URL was set to a preview deployment
+(`test-help-assistant-preview-my-app…`). The app asks for each link to
+return to the address it was sent from (`window.location.origin`), but
+Supabase honours that only for addresses on its Redirect URLs list; any
+other falls back to the Site URL. DEPLOY.md now says to set both.
+
+**Tested:** `SignInHelp.test.tsx` (the toggle on both screens, resend
+after sign-up with its countdown, resend from the "not confirmed"
+sign-in, the reset resend, the messages). Not seen in a browser; the
+real emails are Supabase's.

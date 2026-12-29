@@ -53,7 +53,7 @@ describe('Forgot password', () => {
     await user.click(screen.getByRole('button', { name: 'Forgot password?' }));
     await user.type(screen.getByLabelText('Email'), 'a@b.co');
     await user.click(screen.getByRole('button', { name: 'Send reset link' }));
-    expect(screen.getByText('Email rate limit exceeded')).toBeTruthy();
+    expect(screen.getByText('Too many emails have been sent in the last hour. Please try again in an hour.')).toBeTruthy();
   });
 
   it('opens straight on the reset form when the emailed link failed', () => {

@@ -164,8 +164,23 @@ Do these once, in this order:
 4. **Turn sign-ups on.** Authentication → Sign In / Providers: **Allow new
    users to sign up** on, and under Email, **Confirm email** on
    (recommended).
-5. **Site URL.** Authentication → URL Configuration → the live address,
-   so the confirmation email's link opens the live site, not localhost.
+5. **Site URL and Redirect URLs.** Authentication → URL Configuration:
+   - **Site URL** = the live address, `https://my-app.divyanshgoyal240.workers.dev`.
+     *Found 29 Dec 2026 set to a preview copy
+     (`test-help-assistant-preview-my-app…`), so emailed links opened
+     that instead of the live site.*
+   - **Redirect URLs**: add the live address, any preview address you
+     test sign-ups on, and `http://localhost:5173` for your own machine.
+     The app asks each email's link to come back to the address it was
+     sent from, but Supabase only allows addresses on this list; any
+     other falls back to the Site URL.
+
+**No email after signing up?** In order: check spam; press **Resend
+the email** (once a minute); remember the built-in sender's few emails
+an hour (all addresses together). An address that **already has an
+account** gets no email at all: Supabase answers that sign-up as if it
+worked, so as not to reveal who has an account. Sign in with it, or use
+**Forgot password**. To see who exists: Authentication → Users.
 
 Supabase's built-in email sends only a few messages an hour on the free
 plan (see `docs/AFTER_FIRST_CUSTOMERS.md` for when to set up your own).
