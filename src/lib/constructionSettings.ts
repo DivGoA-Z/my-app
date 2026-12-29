@@ -152,3 +152,24 @@ export async function saveFitRules(rules: FitRules, settingsId: string, business
     );
   }
 }
+
+// §168: the rate keys confirmed as real prices (see sampleRates in
+// types/rates.ts). Empty when none, or when the column isn't there yet.
+export async function fetchCheckedRates(): Promise<string[]> {
+  const { data, error } = await supabase.from('construction_settings').select('checked_rates').maybeSingle();
+  if (error || !data) return [];
+  const raw = (data as { checked_rates: unknown }).checked_rates;
+  return Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string') : [];
+}
+
+export async function saveCheckedRates(keys: string[], settingsId: string, businessId: string): Promise<void> {
+  const { error } = await supabase.from('construction_settings').upsert({ id: settingsId, business_id: businessId, checked_rates: keys });
+  if (error) {
+    throw new Error(
+      /checked_rates/.test(error.message)
+        ? 'Saving needs a database update: re-run supabase/schema.sql in the Supabase SQL editor.'
+        : `Failed to save: ${error.message}`
+    );
+  }
+}
+

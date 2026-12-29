@@ -35,6 +35,10 @@ export function resetStore(overrides: Partial<ReturnType<typeof useLayoutStore.g
       saveFitRules: vi.fn(async (rules) => {
         useLayoutStore.setState({ fitRules: rules });
       }),
+      checkedRates: [],
+      markRatesChecked: vi.fn(async (keys) => {
+        useLayoutStore.setState({ checkedRates: [...new Set([...useLayoutStore.getState().checkedRates, ...keys])] });
+      }),
       ...overrides,
     },
     true

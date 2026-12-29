@@ -6,17 +6,54 @@
 // another screen.
 
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import userEvent from '@testing-library/user-event';
 import { RateCardManager } from '../inventory/RateCardManager';
 import { resetStore } from '../../test/store';
 import { useLayoutStore } from '../../store/layoutStore';
 
 describe('Rate card', () => {
-  it('shows the placeholder-rates banner on the seeded rates', () => {
+  it('shows the placeholder-rates banner on the seeded rates, naming them', () => {
     resetStore();
     render(<RateCardManager />);
-    expect(screen.getByText(/These are placeholder rates/)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('19 rates are still sample prices: Labour — site installation, Labour — fabrication, Hinge,');
+  });
+
+  // §168, the gap: changing SOME rates used to clear the warning for all.
+  it('changing one rate leaves the warning up for the rest; the rest can be confirmed', async () => {
+    const user = userEvent.setup();
+    resetStore();
+    const card = useLayoutStore.getState().rateCard;
+    useLayoutStore.setState({ rateCard: { ...card, hardware: { ...card.hardware, hinge: 90 } } });
+    render(
+      <>
+        <RateCardManager />
+        <ConfirmDialog />
+      </>
+    );
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveTextContent('18 rates are still sample prices');
+    expect(banner).not.toHaveTextContent('Hinge,');
+    // Each hardware and glass row still a sample is tagged.
+    expect(screen.getAllByText('Sample')).toHaveLength(10);
+
+    await user.click(within(banner).getByRole('button', { name: 'These are my real prices' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Keep these 18 sample prices as yours?');
+    await user.click(within(dialog).getByRole('button', { name: 'Yes, these are my prices' }));
+    expect(useLayoutStore.getState().markRatesChecked).toHaveBeenCalledWith(expect.arrayContaining(['hardware:basket', 'board:board-hdmr-6', 'glass:clear']));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it("can't confirm the samples with unsaved edits on the card", async () => {
+    const user = userEvent.setup();
+    resetStore();
+    render(<RateCardManager />);
+    await user.clear(screen.getAllByRole('spinbutton')[0]);
+    await user.type(screen.getAllByRole('spinbutton')[0], '7');
+    expect(within(screen.getByRole('status')).getByRole('button', { name: 'These are my real prices' })).toBeDisabled();
+    expect(screen.getByText('Save your changes first.')).toBeInTheDocument();
   });
 
   it('an edit shows the unsaved bar and enables Save; saving sends the draft and clears it', async () => {

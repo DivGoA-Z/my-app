@@ -106,7 +106,7 @@ export function FirstRunChecklist({
       <ChecklistStep
         done={isRatesDone}
         label="Add your rates"
-        description="Replace the sample rates with your own purchase prices."
+        description="Replace every sample rate with your own purchase price, or confirm it on the Rate card."
         actionLabel="Open rate card"
         onAction={onOpenRates}
       />

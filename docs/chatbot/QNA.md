@@ -516,7 +516,7 @@ Go to **Rate card** → **Labour and other charges**, change the amount (and whe
 
 ### 90. what is this yellow banner saying sample rates
 
-Your Rate card still has the starting sample prices. Go to **Rate card**, enter your real labour, hardware, board and glass prices, and press **Save rates**. Don't send a real quote until you have.
+Some of your rates are still the starting sample prices; the banner on **Rate card** names each one. Change each to your real price and press **Save rates**. If a sample happens to be your real price, press **These are my real prices** in the banner and confirm. The banner goes once none are left. Don't send a real quote until then.
 
 ### 91. how to add new laminate finish
 

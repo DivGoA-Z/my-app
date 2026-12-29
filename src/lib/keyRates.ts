@@ -8,7 +8,7 @@
 // cabinet are already the rate card's own units (§38). Everything not
 // asked here keeps its value, sample or not.
 
-import { DEFAULT_SHEET_SIZE, LABOUR_FABRICATION_ID, LABOUR_SITE_ID, type RateCard } from '../types/rates';
+import { DEFAULT_SHEET_SIZE, LABOUR_FABRICATION_ID, LABOUR_SITE_ID, sampleRates, type RateCard, type SampleRate } from '../types/rates';
 
 export const SHEET_AREA_SQ_M = (DEFAULT_SHEET_SIZE.lengthMm * DEFAULT_SHEET_SIZE.widthMm) / 1e6;
 
@@ -57,4 +57,12 @@ export function applyKeyRates(card: RateCard, rates: KeyRates): RateCard {
 
 export function keyRatesChanged(card: RateCard, rates: KeyRates): boolean {
   return JSON.stringify(applyKeyRates(card, rates)) !== JSON.stringify(card);
+}
+
+// §168: which of THIS step's rates are still samples (the setup screen's
+// warning and its Done step). Every board line counts, as the step asks
+// for each.
+const KEY_RATE_KEYS = new Set([`other:${LABOUR_SITE_ID}`, `other:${LABOUR_FABRICATION_ID}`, 'hardware:hinge', 'hardware:channel']);
+export function keyRateSamples(card: RateCard, checked: readonly string[] = []): SampleRate[] {
+  return sampleRates(card, checked).filter((r) => KEY_RATE_KEYS.has(r.key) || r.key.startsWith('board:'));
 }

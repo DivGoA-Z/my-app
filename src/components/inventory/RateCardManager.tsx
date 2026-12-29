@@ -29,11 +29,12 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Alert, AlertDescription } from '../ui/alert';
 import { useLayoutStore } from '../../store/layoutStore';
+import { confirmDialog } from '../../store/confirmDialogStore';
 import {
   RATE_LABELS,
   HARDWARE_RATE_KEYS as HARDWARE_KEYS,
   GLASS_RATE_KEYS as GLASS_KEYS,
-  isPlaceholderRateCard,
+  sampleRates,
   boardLabel,
   sameBoards,
   sameOtherRates,
@@ -122,11 +123,34 @@ export function RateCardManager() {
 
   const dirty = cardsDiffer(draft, rateCard);
 
-  // Whether the business is still on the seeded numbers. Shared with
-  // FirstRunChecklist's "add your rates" step — see isPlaceholderRateCard's
-  // own comment in types/rates.ts for why this is a value comparison,
-  // not a flag.
-  const isPlaceholder = isPlaceholderRateCard(draft);
+  // Which prices are still the seeded samples (§168), rate by rate, as
+  // the draft stands: the warning names them and stays until each is
+  // changed or confirmed. Shared with Home and the setup screen. See
+  // sampleRates in types/rates.ts for why it's a value comparison.
+  const checkedRates = useLayoutStore((s) => s.checkedRates);
+  const markRatesChecked = useLayoutStore((s) => s.markRatesChecked);
+  const samples = sampleRates(draft, checkedRates);
+  const sampleKeys = new Set(samples.map((r) => r.key));
+  const [confirming, setConfirming] = useState(false);
+
+  async function confirmSamples() {
+    const ok = await confirmDialog({
+      title: `Keep ${samples.length === 1 ? 'this sample price' : `these ${samples.length} sample prices`} as yours?`,
+      description: `Only if you've checked ${samples.length === 1 ? 'it' : 'each one'} against your own invoices: ${samples.map((r) => r.label).join(', ')}. The warning then goes away; you can still change any rate later.`,
+      confirmLabel: 'Yes, these are my prices',
+      destructive: false,
+    });
+    if (!ok) return;
+    setConfirming(true);
+    try {
+      await markRatesChecked(samples.map((r) => r.key));
+      toast.success('Marked as your prices');
+    } catch (err) {
+      toast.error("Couldn't save", { description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setConfirming(false);
+    }
+  }
 
   async function save() {
     setSaving(true);
@@ -150,7 +174,12 @@ export function RateCardManager() {
       <span className="flex min-w-0 items-center gap-3">
         {extra}
         <span className="flex min-w-0 flex-col">
-          <span className="text-[15px] font-medium">{label}</span>
+          <span className="flex items-center gap-2 text-[15px] font-medium">
+            {label}
+            {(sampleKeys.has(`hardware:${key}`) || sampleKeys.has(`glass:${key}`)) && (
+              <span className="rounded-full bg-warning-soft px-2 text-[11px] font-semibold text-warning-foreground">Sample</span>
+            )}
+          </span>
           {hint && <span className="text-[13px] text-muted-foreground">{hint}</span>}
         </span>
       </span>
@@ -176,14 +205,28 @@ export function RateCardManager() {
 
   return (
     <div className="flex flex-col gap-6 pb-24">
-      {isPlaceholder && (
-        <div className="flex gap-3 rounded-2xl bg-warning-soft px-4 py-3.5 text-warning-foreground">
+      {samples.length > 0 && (
+        <div role="status" className="flex gap-3 rounded-2xl bg-warning-soft px-4 py-3.5 text-warning-foreground">
           <AlertTriangle className="mt-0.5 size-5 shrink-0" strokeWidth={1.8} />
-          <p className="text-sm leading-relaxed">
-            <strong className="font-semibold">These are placeholder rates.</strong> They're the right order of
-            magnitude for Delhi NCR retail, but they aren't your prices. Check them against your own purchase
-            invoices before sending a quote built on them.
-          </p>
+          <div className="flex min-w-0 flex-col gap-2 text-sm leading-relaxed">
+            <p>
+              <strong className="font-semibold">
+                {samples.length === 1 ? '1 rate is still a sample price' : `${samples.length} rates are still sample prices`}:
+              </strong>{' '}
+              {samples.map((r) => r.label).join(', ')}.
+            </p>
+            <p>
+              They're the right order of magnitude for Delhi NCR retail, but they aren't your prices. Check each against
+              your own purchase invoices before sending a quote built on them: change it, or if the sample happens to be
+              right, keep it below.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="outline" size="sm" className="bg-card" onClick={confirmSamples} disabled={dirty || confirming}>
+                {samples.length === 1 ? 'This is my real price' : 'These are my real prices'}
+              </Button>
+              {dirty && <span className="text-[13px]">Save your changes first.</span>}
+            </div>
+          </div>
         </div>
       )}
 

@@ -398,8 +398,8 @@ export const PLACEHOLDER_RATES: Omit<RateCard, 'createdAt' | 'updatedAt'> = {
 };
 
 // Shared with RateCardManager (which renders one input per key) and
-// with FirstRunChecklist's "add your rates" step (which only needs to
-// know if EVERY key still matches the seed) — one list rather than two
+// with sampleRates below (which checks each key against the seed, §168)
+// — one list rather than two
 // so a hardware/material type added to HardwareSpec/MaterialType only
 // needs updating here.
 export const HARDWARE_RATE_KEYS: CardPricedHardware[] = [
@@ -417,7 +417,9 @@ export const MATERIAL_RATE_KEYS: MaterialType[] = ['HDMR', 'Plywood', 'BWP', 'MD
 
 export const GLASS_RATE_KEYS: GlassTint[] = ['clear', 'black', 'brown', 'yellow'];
 
-// Whether a rate card is still on every seeded number. Compared by
+// Whether a rate card is still on every seeded number. No longer what
+// any screen's warning uses (§168: that's sampleRates below, rate by
+// rate); kept for "is this card untouched?". Compared by
 // value rather than a flag, same reasoning as RateCardManager's own
 // original comment: editing a rate back to its placeholder value
 // honestly counts as still-placeholder, because the point is what the
@@ -434,6 +436,45 @@ export function isPlaceholderRateCard(card: RateCard): boolean {
     card.defaultBackBoardId === PLACEHOLDER_RATES.defaultBackBoardId &&
     GLASS_RATE_KEYS.every((k) => card.glassRates[k] === PLACEHOLDER_RATES.glassRates[k])
   );
+}
+
+// §168: every PRICE still at its seeded sample value, one by one. The
+// card-level check above answers "has the business touched the card at
+// all?", and once any rate moved, the sample-rates warning went with it,
+// though baskets, glass and the rest could still be samples (found with
+// the setup screen's main-rates step, §167). This answers "which numbers
+// are still ours, not theirs?", so the warning stays until each one is
+// changed or `checked`: keys the business has confirmed ("₹225 really is
+// what I pay for a hinge"), kept beside the card, not on it, so saving
+// them never changes a quote's fingerprint. Same value comparison as
+// above: a rate edited back to its sample value counts as a sample.
+// Only prices: the waste factor and the default back board aren't
+// prices, and edge banding is seeded at 0 ("not charged").
+export interface SampleRate {
+  key: string;
+  label: string;
+}
+
+const shortRateLabel = (k: CardPricedHardware) => RATE_LABELS[k].replace(/\s*\(.*$/, '');
+
+export function sampleRates(card: RateCard, checked: readonly string[] = []): SampleRate[] {
+  const out: SampleRate[] = [];
+  for (const r of card.othersRates) {
+    const seed = PLACEHOLDER_RATES.othersRates.find((p) => p.id === r.id);
+    if (seed && r.rate === seed.rate) out.push({ key: `other:${r.id}`, label: r.label });
+  }
+  for (const k of HARDWARE_RATE_KEYS) {
+    if (card.hardware[k] === PLACEHOLDER_RATES.hardware[k]) out.push({ key: `hardware:${k}`, label: shortRateLabel(k) });
+  }
+  for (const b of card.boards) {
+    const seed = PLACEHOLDER_RATES.boards.find((p) => p.id === b.id);
+    if (seed && b.ratePerSqM === seed.ratePerSqM) out.push({ key: `board:${b.id}`, label: boardLabel(b) });
+  }
+  for (const t of GLASS_RATE_KEYS) {
+    if (card.glassRates[t] === PLACEHOLDER_RATES.glassRates[t]) out.push({ key: `glass:${t}`, label: `Glass, ${t}` });
+  }
+  const done = new Set(checked);
+  return out.filter((r) => !done.has(r.key));
 }
 
 // Used when the rate card has not loaded yet, or when a caller builds a

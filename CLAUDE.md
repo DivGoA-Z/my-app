@@ -159,9 +159,12 @@ no error).
   must pass the same context.
 - **Every seeded rate is a placeholder.** That includes labour ₹150/sq ft
   (it bills on TOTAL cut-part area since §59), HDMR 6mm ₹450, shelf
-  fitting ₹80, and catalogue prices. The amber banner in
-  `RateCardManager` stays while they're untouched. Never present such a
-  quote as final.
+  fitting ₹80, and catalogue prices. The amber warnings (Rate card,
+  Home, setup screen) are per rate since §168 (`sampleRates`): they stay
+  while ANY price still equals its seed and isn't confirmed
+  (`construction_settings.checked_rates`, kept off the rate card so
+  confirming never moves a quote fingerprint). Before §168 one changed
+  rate cleared the warning for all. Never present such a quote as final.
 - **A frozen quote never changes.** A revision is a new `version`. Never
   `UPDATE` a quote's `summary` or `cut_list`. Staleness is a content
   fingerprint (§2).

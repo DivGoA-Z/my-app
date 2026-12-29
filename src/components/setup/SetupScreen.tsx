@@ -29,7 +29,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUnsavedEdits } from '../../store/unsavedEdits';
 import { confirmDialog } from '../../store/confirmDialogStore';
-import { isPlaceholderRateCard } from '../../types/rates';
+import { keyRateSamples } from '../../lib/keyRates';
 import { cn } from '@/lib/utils';
 
 const STEPS = ['Your business', 'Your main rates', 'Your catalogue', 'Fitting a wall', 'Done'] as const;
@@ -77,10 +77,11 @@ function CatalogueStep({ onOpenCatalogue }: { onOpenCatalogue: () => void }) {
 function DoneStep() {
   const profile = useAuthStore((s) => s.businessProfile);
   const rates = useLayoutStore((s) => s.rateCard);
+  const checkedRates = useLayoutStore((s) => s.checkedRates);
   const fitRules = useLayoutStore((s) => s.fitRules);
   const rows = [
     { label: 'Business details', done: Boolean(profile?.phone) },
-    { label: 'Main rates', done: !isPlaceholderRateCard(rates) },
+    { label: 'Main rates', done: keyRateSamples(rates, checkedRates).length === 0 },
     { label: 'Fitting a wall', done: fitRules !== null },
   ];
   return (

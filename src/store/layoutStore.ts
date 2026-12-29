@@ -67,7 +67,7 @@ import {
   deleteFixtureCatalogItemsBulk,
 } from '../lib/fixtureCatalog';
 import { fetchRateCard, saveRateCard } from '../lib/rates';
-import { fetchBusinessStyleDefaults, fetchConstructionSettings, fetchFitRules, fetchStandardSizes, saveBusinessStyleDefaults, saveConstructionSettings, saveFitRules, saveStandardSizes } from '../lib/constructionSettings';
+import { fetchBusinessStyleDefaults, fetchCheckedRates, fetchConstructionSettings, fetchFitRules, fetchStandardSizes, saveBusinessStyleDefaults, saveCheckedRates, saveConstructionSettings, saveFitRules, saveStandardSizes } from '../lib/constructionSettings';
 import type { FitRules } from '../lib/fitWall';
 import { DEFAULT_STANDARD_SIZES, type StandardSizes } from '../lib/standardSizes';
 import type { StyleDefaults } from '../lib/styleDefaults';
@@ -244,6 +244,8 @@ interface LayoutStore {
   // §163: filler and custom-width limits; null until the business saves
   // its own (DEFAULT_FIT_RULES apply meanwhile).
   fitRules: FitRules | null;
+  // §168: rate keys confirmed as real prices though equal to the sample.
+  checkedRates: string[];
   projectStyleDefaults: StyleDefaults | null | undefined;
   // The business's finish catalogue (types/finish.ts). Read by the
   // 3D renderer, the inspector's finish picker and BOM costing.
@@ -392,6 +394,8 @@ interface LayoutStore {
   saveBusinessStyleDefaults: (defaults: StyleDefaults | null) => Promise<void>;
   saveStandardSizes: (sizes: StandardSizes) => Promise<void>;
   saveFitRules: (rules: FitRules) => Promise<void>;
+  // Adds to checkedRates (and saves). Throws on failure.
+  markRatesChecked: (keys: string[]) => Promise<void>;
   removeCabinet: (id: string) => void;
 
   addObstacle: (obstacle: Obstacle) => void;
@@ -630,6 +634,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
   businessStyleDefaults: null,
   standardSizes: DEFAULT_STANDARD_SIZES,
   fitRules: null,
+  checkedRates: [],
   projectStyleDefaults: undefined,
   finishes: [],
   isInventoryLoading: false,
@@ -1073,6 +1078,12 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
     set({ fitRules: rules });
   },
 
+  markRatesChecked: async (keys) => {
+    const next = [...new Set([...get().checkedRates, ...keys])];
+    await saveCheckedRates(next, get().constructionSettings.id, requireBusinessId());
+    set({ checkedRates: next });
+  },
+
   saveBusinessStyleDefaults: async (defaults) => {
     await saveBusinessStyleDefaults(defaults, get().constructionSettings.id, requireBusinessId());
     set({ businessStyleDefaults: defaults });
@@ -1241,6 +1252,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
         businessStyleDefaults,
         standardSizes,
         fitRules,
+        checkedRates,
       ] = await Promise.all([
         fetchCabinetCatalog(),
         fetchObstaclePresets(),
@@ -1253,6 +1265,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
         fetchBusinessStyleDefaults(),
         fetchStandardSizes(),
         fetchFitRules(),
+        fetchCheckedRates(),
       ]);
       set({
         cabinetCatalog,
@@ -1266,6 +1279,7 @@ export const useLayoutStore = create<LayoutStore>((set, get) => {
         businessStyleDefaults,
         standardSizes,
         fitRules,
+        checkedRates,
         isInventoryLoading: false,
       });
     } catch (err) {

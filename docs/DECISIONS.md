@@ -9556,3 +9556,50 @@ price, the unsaved-changes question, Finish later), `businessFlags.test.ts`
 (due, finished, demo, missing column); the column's backfill against a
 local Postgres (§166's run: existing businesses finished, a new one
 null). Not seen in a browser.
+
+## §168 Sample-rate warnings, rate by rate (29 Dec 2026)
+
+**The gap (found building §167):** every sample-rates warning (Rate
+card banner, Home banner, Getting started's "Add your rates") asked
+`isPlaceholderRateCard`: "is the card still exactly the seed?". So
+changing ONE rate, say the hinge, cleared every warning, though
+baskets, boards, glass and labour were still samples. The setup screen's
+main-rates step made that the likely path. Principle 5 ("placeholders
+stay labelled") was being broken quietly.
+
+**What:** `sampleRates(card, checked)` in `types/rates.ts` lists each
+PRICE still equal to its seed: the two seeded labour rows (by fixed id),
+the seven hardware rates, the six seeded board lines (by id), the four
+glass tints; 19 on a new card. A line the business added never counts;
+a rate edited back to its seed counts again (value, not flag, as before).
+Not counted: the waste factor and default back board (not prices) and
+edge banding (seeded at 0, "not charged").
+- **Rate card:** the banner names every one ("18 rates are still sample
+  prices: …"); hardware and glass rows still at the sample carry a
+  **Sample** tag (boards and charges are named in the banner only).
+- **Home:** "N of your rates are still sample prices."; Getting started's
+  rates step is done only at 0.
+- **Setup screen:** its warning and Done step count only that step's
+  rates (`keyRateSamples`: labour, fabrication, hinge, channel, boards),
+  and it says how many others remain.
+
+**Confirming a sample is right** ("₹225 is what I pay for a hinge"):
+**These are my real prices** in the banner, confirmed in a dialog that
+names them, records their keys in `construction_settings.checked_rates`.
+Without it, a business whose real price equals a sample could only
+clear the warning by typing a wrong number. Disabled while the card has
+unsaved edits, so what's confirmed is what's saved.
+
+**Why not on the rate card:** the rate card is in every quote's
+PricingContext and fingerprint (§35, `types/quote.ts`); a confirmation
+changes no price but would have made every frozen quote read stale. So
+it's a separate column, loaded with the inventory (`fetchCheckedRates`;
+a missing column reads as none), saved alone like `fit_rules` (§163).
+
+**Kept:** `isPlaceholderRateCard`, for "is this card untouched", now used
+by no warning.
+
+**Tested:** `sampleRates.test.ts` (19 on a seed; one change leaves 18;
+confirmed keys, added lines, edited-back), the Rate card banner (names,
+tags, confirm, disabled with unsaved edits), Home's count. Not seen in a
+browser.

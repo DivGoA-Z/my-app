@@ -1844,6 +1844,12 @@ alter table public.construction_settings add column if not exists standard_sizes
 -- customWidthMinMm, customWidthMaxMm}. NULL = not set yet (defaults
 -- 100, 300, 1000 apply; Getting started asks).
 alter table public.construction_settings add column if not exists fit_rules jsonb;
+-- §168: rate-card keys ("hardware:hinge", "board:<id>", ...) the business
+-- has confirmed are its real price although they equal the sample value
+-- (types/rates.ts sampleRates). Here, not on rate_cards, because the rate
+-- card is part of every quote's fingerprint and confirming a number
+-- changes no price.
+alter table public.construction_settings add column if not exists checked_rates jsonb;
 -- A catalogue cabinet kept at another size on purpose (§147).
 alter table public.cabinet_catalog_items add column if not exists size_exception boolean;
 

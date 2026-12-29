@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 29 Dec 2026 (§152–§167 added; earlier sections not
+**Last updated:** 29 Dec 2026 (§152–§168 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -161,7 +161,7 @@ re-checked). Everything is on `main`.
 
 ## Tests
 
-`npm test` (Vitest): **513 tests** in 76 files. Maths tests cover pricing, the cutting list, nesting,
+`npm test` (Vitest): **520 tests** in 77 files. Maths tests cover pricing, the cutting list, nesting,
 panels, the importer, physical depth, the pipeline rules, and the image
 brief with its plan and elevation drawings. Screen tests (React Testing Library) cover the rate card, boards,
 Cabinet Designer, charges, the Cutting List, the quote's version list,
@@ -172,7 +172,9 @@ still checked by eye.
 
 0. **From 29 Dec (§166–§167, onboarding):**
    - Re-run `supabase/schema.sql` (Sign-ups functions, `setup_finished_at`,
-     the default-save guard).
+     the default-save guard, `checked_rates` for §168).
+   - Rate card: the banner now lists every rate still at its sample price
+     (§168). Change each, or press **These are my real prices**.
    - Refresh the starter catalogue from your new standard inventory, so
      new businesses get it: `select public.refresh_starter_catalog('biz_default');`
    - Run `supabase/isolation_check.sql` in the real Supabase (never done
@@ -320,8 +322,8 @@ assumed settings, which is a check, not a blocker.
    and price.
 9. Onboarding (§166–§167), next candidates: an email to you on each
    sign-up (needs an email service, also wanted for Supabase's
-   confirmation emails); "still a sample" per rate instead of one banner;
-   businesses adding their own colleagues.
+   confirmation emails); businesses adding their own colleagues.
+   Per-rate sample warnings: done (§168).
 6. Tiling extras (§122): backsplash tiles starting at the counter (3D
    only; grout pricing and 2D tiles decided against, §123).
 

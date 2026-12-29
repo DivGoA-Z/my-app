@@ -21,7 +21,7 @@ import { usePipelineActions } from '../customers/usePipelineActions';
 import { STAGE_META, continueDesigning, daysSince, followUps, homeStats, type FollowUp } from '../../lib/pipeline';
 import { buildWhatsAppLink } from '../../lib/whatsapp';
 import { fetchMainFinishIds, finishSwatch } from '../../lib/designFinishes';
-import { isPlaceholderRateCard } from '../../types/rates';
+import { sampleRates } from '../../types/rates';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useAuthStore } from '../../store/authStore';
 import type { CustomerProject } from '../../types/customer';
@@ -57,6 +57,9 @@ export function HomePage({
   const { customers, setCustomers, isLoading, error } = useCustomerList();
   const { saveInstallDate } = usePipelineActions(customers, setCustomers);
   const rateCard = useLayoutStore((s) => s.rateCard);
+  const checkedRates = useLayoutStore((s) => s.checkedRates);
+  // §168: rate by rate, not "has the card been touched".
+  const sampleCount = sampleRates(rateCard, checkedRates).length;
   const businessPhone = useAuthStore((s) => s.businessProfile?.phone);
   const cabinetCatalog = useLayoutStore((s) => s.cabinetCatalog);
   const fitRules = useLayoutStore((s) => s.fitRules);
@@ -157,7 +160,7 @@ export function HomePage({
         <FirstRunChecklist
           businessId={businessId}
           isBusinessDone={Boolean(businessPhone)}
-          isRatesDone={!isPlaceholderRateCard(rateCard)}
+          isRatesDone={sampleCount === 0}
           isCatalogueDone={cabinetCatalog.length > 0}
           isFirstCustomerDone={customers.length > 0}
           isFitRulesDone={fitRules !== null}
@@ -170,12 +173,12 @@ export function HomePage({
 
       {/* PRINCIPLES: the placeholder disclosure never goes away until the
           business replaces the seeded rates. */}
-      {isPlaceholderRateCard(rateCard) && (
+      {sampleCount > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-warning-foreground">
           <AlertTriangle className="size-5 shrink-0" strokeWidth={1.8} />
           <span className="min-w-0 flex-1 text-sm">
-            <strong>Your quotes use sample rates.</strong> Enter your own board, labour and hardware prices
-            before sending a real quote.
+            <strong>{sampleCount === 1 ? '1 of your rates is still a sample price.' : `${sampleCount} of your rates are still sample prices.`}</strong>{' '}
+            Enter your own (or confirm the sample is right) before sending a real quote.
           </span>
           <Button variant="link" className="h-auto p-0 font-semibold text-warning-foreground" onClick={() => onNavigate('rates')}>
             Set rates →

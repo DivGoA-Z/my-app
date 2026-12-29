@@ -16,11 +16,14 @@ import { Skeleton } from '../ui/skeleton';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUnsavedEdits } from '../../store/unsavedEdits';
 import { applyKeyRates, keyRatesChanged, keyRatesOf, perSqM, type KeyRates } from '../../lib/keyRates';
-import { MATERIAL_RATE_LABELS, isPlaceholderRateCard } from '../../types/rates';
+import { MATERIAL_RATE_LABELS, sampleRates } from '../../types/rates';
+import { keyRateSamples } from '../../lib/keyRates';
 
 export function KeyRatesCard() {
   const card = useLayoutStore((s) => s.rateCard);
   const loading = useLayoutStore((s) => s.isInventoryLoading);
+  const checkedRates = useLayoutStore((s) => s.checkedRates);
+  const otherSamples = sampleRates(card, checkedRates).length - keyRateSamples(card, checkedRates).length;
   const updateRateCard = useLayoutStore((s) => s.updateRateCard);
   const [draft, setDraft] = useState<KeyRates | null>(null);
   const [saving, setSaving] = useState(false);
@@ -60,8 +63,10 @@ export function KeyRatesCard() {
         <Skeleton className="h-40 w-full" />
       ) : (
         <>
-          {isPlaceholderRateCard(card) && (
-            <p className="rounded-lg bg-warning-soft px-3 py-2 text-[13px] text-warning-foreground">These are sample numbers. Change them to yours.</p>
+          {keyRateSamples(card, checkedRates).length > 0 && (
+            <p className="rounded-lg bg-warning-soft px-3 py-2 text-[13px] text-warning-foreground">
+              Still sample numbers: {keyRateSamples(card, checkedRates).map((r) => r.label).join(', ')}. Change them to yours.
+            </p>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
             <NumberField label="Site installation labour" prefix="₹" unit="per sq ft" min={0} value={shown.siteLabourPerSqFt} onChange={(siteLabourPerSqFt) => edit({ siteLabourPerSqFt })} />
@@ -90,7 +95,8 @@ export function KeyRatesCard() {
             </div>
           </div>
           <p className="text-[13px] text-muted-foreground">
-            Baskets, corner fittings, glass, edge banding and the rest are on the Rate card page. They keep their sample prices until you change them there.
+            Baskets, corner fittings, glass, edge banding and the rest are on the Rate card page.
+            {otherSamples > 0 && ` ${otherSamples} of them are still sample prices; the Rate card lists them.`}
           </p>
           <Button size="touch" className="self-start" onClick={save} disabled={!dirty || saving || bad}>
             {saving ? 'Saving…' : 'Save rates'}

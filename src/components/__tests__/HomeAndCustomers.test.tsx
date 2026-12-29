@@ -63,7 +63,7 @@ describe('Home', () => {
     // Customer a: quote sent 5 days ago → WhatsApp; c: in production with no date.
     expect(screen.getByRole('button', { name: /WhatsApp/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Set date' })).toBeInTheDocument();
-    expect(screen.getByText(/Your quotes use sample rates/)).toBeInTheDocument();
+    expect(screen.getByText('19 of your rates are still sample prices.')).toBeInTheDocument();
   });
 });
 
