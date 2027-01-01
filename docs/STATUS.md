@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 1 Jan 2027 (§152–§171 added; earlier sections not
+**Last updated:** 1 Jan 2027 (§152–§172 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -125,8 +125,9 @@ re-checked). Everything is on `main`.
   `docs/SELF_CHECKING_PICTURES_SPEC.md`): Step 0 measured (all six AI
   calls work; ₹23–52 a checked press, `docs/PICTURE_CHECK_SPIKE.md`).
   Step 1 built: a fourth Clients switch (off for all) and `render_jobs`,
-  whose calls the database caps per job. Nothing uses it yet; Step 2 is
-  next.
+  whose calls the database caps per job. Step 2 built (§172): the item
+  map, which knows which items each camera sees (owner-only **Item map**
+  button in 3D; outlines not yet checked by eye). Step 3 is next.
 - **Setup screen** (§167) on a new business's first sign-in: business
   details → main rates (board per sheet) → catalogue → fitting a wall →
   done. Skippable; comes back until finished; existing businesses never

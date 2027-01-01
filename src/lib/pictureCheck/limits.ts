@@ -26,6 +26,13 @@ export const TYPICAL_TOKENS = { checked: 100_000, quick: 20_000 } as const;
 
 export type PictureChoice = keyof typeof TYPICAL_TOKENS;
 
+// What counts as in view (spec 4.4), from the item map: clearly visible
+// = at least this share of the picture's pixels and not touching its
+// edge; partly visible = any other item with at least PARTLY_VISIBLE_MIN_PX
+// pixels; fewer = out of view.
+export const CLEARLY_VISIBLE_SHARE = 0.003;
+export const PARTLY_VISIBLE_MIN_PX = 50;
+
 // Rupees per US dollar, for the cost figures in reports (spec section 6).
 export const INR_PER_USD = 90;
 

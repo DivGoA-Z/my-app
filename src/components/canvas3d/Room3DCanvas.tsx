@@ -58,7 +58,7 @@
 
 import { BACKDROP_LIGHT, contrastingBackdrop, surfaceLightness } from '../../lib/backdrop';
 import { cn } from '@/lib/utils';
-import { Camera as CameraIcon, ChevronDown, Download, Eye, FileText, Images, Save, Sparkles, Trash2 } from 'lucide-react';
+import { Camera as CameraIcon, ChevronDown, Download, Eye, FileText, Grid2x2, Images, Save, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePhysicalCabinets } from '../../hooks/usePhysicalCabinets';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -106,6 +106,9 @@ import { elevationSheetSvg } from '../../lib/elevationSheet';
 import { svgToPng } from '../../lib/svgToPng';
 import { HIDE_IN_SNAPSHOT, HIDE_IN_STRUCTURE, GUIDE_IMAGE_SIZE, cameraPose, renderColour, renderStructure } from '../../lib/viewSnapshot';
 import type { CameraPose, StructureOptions } from '../../lib/viewSnapshot';
+import { ITEM_MAP_TAG, itemTag, parseItemTag } from '../../lib/pictureCheck/itemMap';
+import { ItemMapDialog, type ItemMapCapture } from './ItemMapDialog';
+import { renderItemMap, type RawItemMap } from '../../lib/pictureCheck/itemMapRender';
 import { downloadBlob } from '../../lib/downloadBlob';
 import { useRenderBriefInput } from '../../hooks/useRenderBriefInput';
 import { useAuthStore } from '../../store/authStore';
@@ -449,6 +452,8 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
   const [pickedPrompt, setPickedPrompt] = useState<string | null>(null);
   const [savedPrompts, setSavedPrompts] = useState<SavedPrompt[]>([]);
   const [promptPreview, setPromptPreview] = useState<{ name: string; text: string } | null>(null);
+  // §171: the software owner's developer view of the item map.
+  const [itemMapCapture, setItemMapCapture] = useState<ItemMapCapture | null>(null);
   useEffect(() => {
     if (!isSuperAdmin) return;
     let live = true;
@@ -546,6 +551,65 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
   }
 
   // "See prompt" (§137): exactly what Make image would send, as text.
+  // §171 (spec Step 2): Camera 1's item map beside its colour preview, at
+  // Make image's size, for checking by eye that the two line up.
+  async function handleItemMap() {
+    const fns = viewFnsRef.current;
+    if (!currentLayout || !fns || cameras.length === 0) return;
+    await showAllWalls();
+    try {
+      const main = cameras[0];
+      const shot = fns.fromCamera(main, GUIDE_IMAGE_SIZE, { itemMap: true });
+      if (!shot.itemMap) return;
+      const walls = (currentLayout.walls ?? []).filter((w) => !w.open);
+      const allTags = [
+        ...cabinets.map((c) => itemTag('cabinet', c.id)),
+        ...cabinets.filter((c) => carriesCountertop(c)).map((c) => itemTag('countertop', c.id)),
+        ...appliances.map((a) => itemTag('appliance', a.id)),
+        ...obstacles.map((o) => itemTag('obstacle', o.id)),
+        ...walls.flatMap((w) => wallOpenings(w).map((o) => itemTag('opening', o.id))),
+        ...(currentLayout.fixtures ?? []).map((f) => itemTag('fixture', f.id)),
+        ...(currentLayout.surfacePatches ?? []).map((p) => itemTag('patch', p.id)),
+        ...walls.map((w) => itemTag('wall', w.orientation)),
+        itemTag('floor', 'floor'),
+        itemTag('ceiling', 'ceiling'),
+      ];
+      const describe = (tag: string): string => {
+        const { kind, id } = parseItemTag(tag);
+        const cab = kind === 'cabinet' || kind === 'countertop' ? cabinets.find((c) => c.id === id) : undefined;
+        switch (kind) {
+          case 'cabinet':
+            return cab ? `Cabinet · ${cab.moduleType} · ${cab.widthMm} mm` : 'Cabinet';
+          case 'countertop':
+            return cab ? `Worktop on ${cab.moduleType} · ${cab.widthMm} mm` : 'Worktop';
+          case 'appliance': {
+            const a = appliances.find((x) => x.id === id);
+            return a ? `Appliance · ${a.applianceType} · ${a.widthMm} mm` : 'Appliance';
+          }
+          case 'obstacle': {
+            const o = obstacles.find((x) => x.id === id);
+            return o ? `Obstacle · ${o.type}` : 'Obstacle';
+          }
+          case 'opening': {
+            const o = walls.flatMap((w) => wallOpenings(w)).find((x) => x.id === id);
+            return o ? `${o.kind[0].toUpperCase()}${o.kind.slice(1)} · ${o.wallId} wall · ${o.widthMm} mm` : 'Opening';
+          }
+          case 'fixture':
+            return 'Light fitting';
+          case 'patch':
+            return 'Patch of another finish';
+          case 'wall':
+            return `Wall · ${id}`;
+          default:
+            return `${kind[0].toUpperCase()}${kind.slice(1)}`;
+        }
+      };
+      setItemMapCapture({ cameraLabel: main.label, colour: shot.colour, map: shot.itemMap, allTags, describe });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Couldn’t draw the item map.');
+    }
+  }
+
   async function handleSeePrompt() {
     try {
       const prompt = await chosenPrompt();
@@ -838,6 +902,9 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
             <Button variant="outline" size="touch" onClick={handleSeePrompt} disabled={!currentLayout || cameras.length === 0}>
               <FileText /> See prompt
             </Button>
+            <Button variant="outline" size="touch" onClick={handleItemMap} disabled={!currentLayout || cameras.length === 0}>
+              <Grid2x2 /> Item map
+            </Button>
             <Button variant="outline" size="touch" onClick={handleRenderBrief} disabled={!currentLayout}>
               <Download /> Image brief
             </Button>
@@ -849,6 +916,7 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
           </>
         )}
       </div>
+      <ItemMapDialog capture={itemMapCapture} onClose={() => setItemMapCapture(null)} />
       <Dialog open={promptPreview !== null} onOpenChange={(o) => !o && setPromptPreview(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
@@ -1151,7 +1219,12 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
             }
           />
 
-          <RoomFloor widthM={roomWidthM} depthM={roomDepthM} />
+          {/* §171: every item is tagged for the item map
+              (lib/pictureCheck/itemMap.ts): a mesh belongs to the nearest
+              tagged group above it. */}
+          <group userData={{ [ITEM_MAP_TAG]: itemTag('floor', 'floor') }}>
+            <RoomFloor widthM={roomWidthM} depthM={roomDepthM} />
+          </group>
 
           {/* Wall view (§84): the room taken apart — only the chosen wall,
               no ceiling — like an elevation, not a camera across the room. */}
@@ -1159,7 +1232,11 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
           {/* §158: patches of another finish, just in front of their surface. */}
           <SurfacePatchMeshes widthM={roomWidthM} depthM={roomDepthM} heightM={ceilingHeightM} only={wallView} hidden={wallView ? undefined : hiddenWalls} ceiling={!drawingView} />
 
-          {!drawingView && <RoomCeiling widthM={roomWidthM} depthM={roomDepthM} heightM={ceilingHeightM} />}
+          {!drawingView && (
+            <group userData={{ [ITEM_MAP_TAG]: itemTag('ceiling', 'ceiling') }}>
+              <RoomCeiling widthM={roomWidthM} depthM={roomDepthM} heightM={ceilingHeightM} />
+            </group>
+          )}
 
           {/* Corner pieces that belong to the neighbouring wall: the
               corner they occupy, in plain grey (§92). */}
@@ -1171,14 +1248,15 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
               ))}
 
           {shownCabinets.map((item) => (
-            <CabinetMesh
-              key={item.id}
-              item={item}
-              isSelected={item.id === selectedCabinetId}
-              onSelect={(clientX, clientY) => {
-                if (!wasDrag(clientX, clientY)) selectCabinet(item.id);
-              }}
-            />
+            <group key={item.id} userData={{ [ITEM_MAP_TAG]: itemTag('cabinet', item.id) }}>
+              <CabinetMesh
+                item={item}
+                isSelected={item.id === selectedCabinetId}
+                onSelect={(clientX, clientY) => {
+                  if (!wasDrag(clientX, clientY)) selectCabinet(item.id);
+                }}
+              />
+            </group>
           ))}
 
           {/* Worktops over every base-height module — priced and
@@ -1187,17 +1265,15 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
           {shownCabinets
             .filter((item) => carriesCountertop(item))
             .map((item) => (
-              <CountertopMesh
-                key={`counter-${item.id}`}
-                item={item}
-                cabinets={shownCabinets}
-                obstacles={obstacles}
-                appliances={appliances}
-              />
+              <group key={`counter-${item.id}`} userData={{ [ITEM_MAP_TAG]: itemTag('countertop', item.id) }}>
+                <CountertopMesh item={item} cabinets={shownCabinets} obstacles={obstacles} appliances={appliances} />
+              </group>
             ))}
 
           {shownObstacles.map((obstacle) => (
-            <ObstacleMesh key={obstacle.id} obstacle={obstacle} ceilingHeightMm={ceilingHeightMm} />
+            <group key={obstacle.id} userData={{ [ITEM_MAP_TAG]: itemTag('obstacle', obstacle.id) }}>
+              <ObstacleMesh obstacle={obstacle} ceilingHeightMm={ceilingHeightMm} />
+            </group>
           ))}
 
           {/* A real model where one is available, the original box
@@ -1234,16 +1310,17 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
             // actual elevationMm/heightMm and its cabinet's heightMm)
             // before trying again, not another guess.
             return (
-              <ApplianceModel
-                key={item.id}
-                item={item}
-                modelUrl={modelUrl}
-                orientation={orientation}
-                // A sink resting on a counter drops in, rim at the counter
-                // top (§126). The fallback box is unchanged.
-                baseMm={item.applianceType === 'sink' ? sinkModelBaseMm(item, cabinets) : undefined}
-                fallback={<ApplianceMesh item={item} />}
-              />
+              <group key={item.id} userData={{ [ITEM_MAP_TAG]: itemTag('appliance', item.id) }}>
+                <ApplianceModel
+                  item={item}
+                  modelUrl={modelUrl}
+                  orientation={orientation}
+                  // A sink resting on a counter drops in, rim at the counter
+                  // top (§126). The fallback box is unchanged.
+                  baseMm={item.applianceType === 'sink' ? sinkModelBaseMm(item, cabinets) : undefined}
+                  fallback={<ApplianceMesh item={item} />}
+                />
+              </group>
             );
           })}
 
@@ -1413,7 +1490,7 @@ interface ViewFns {
   colour: (opts: StructureOptions) => string;
   // §128: what a camera node sees, without moving the live view: the
   // same pose the walkthrough would give it, rendered off-screen.
-  fromCamera: (node: CameraNode, opts: StructureOptions) => { line: string; colour: string; pose: CameraPose };
+  fromCamera: (node: CameraNode, opts: StructureOptions, extra?: { itemMap?: boolean }) => { line: string; colour: string; pose: CameraPose; itemMap?: RawItemMap };
 }
 
 function ViewSnapshotBridge({ viewFnsRef }: { viewFnsRef: { current: ViewFns | null } }) {
@@ -1438,7 +1515,7 @@ function ViewSnapshotBridge({ viewFnsRef }: { viewFnsRef: { current: ViewFns | n
         const { gl, scene, camera } = get();
         return renderColour(gl, scene, camera, opts);
       },
-      fromCamera: (node, opts) => {
+      fromCamera: (node, opts, extra) => {
         const { gl, scene, invalidate } = get();
         const cam = new THREE.PerspectiveCamera(node.fovDeg ?? DEFAULT_FIRST_PERSON_FOV_DEG, opts.widthPx / opts.heightPx, 0.05, 100);
         const [x, z] = groundPosition(node.x, node.y);
@@ -1450,9 +1527,11 @@ function ViewSnapshotBridge({ viewFnsRef }: { viewFnsRef: { current: ViewFns | n
         cam.updateMatrixWorld(true);
         const line = renderStructure(gl, scene, cam, opts);
         const colour = renderColour(gl, scene, cam, opts);
+        // §171: the item map, same camera, size and moment.
+        const itemMap = extra?.itemMap ? renderItemMap(gl, scene, cam, opts.widthPx, opts.heightPx) : undefined;
         // The on-screen view is redrawn from the real camera afterwards.
         invalidate();
-        return { line, colour, pose: { ...cameraPose(gl, cam), widthPx: opts.widthPx, heightPx: opts.heightPx } };
+        return { line, colour, itemMap, pose: { ...cameraPose(gl, cam), widthPx: opts.widthPx, heightPx: opts.heightPx } };
       },
     };
     return () => {
@@ -1847,7 +1926,8 @@ function RoomWalls({ widthM, depthM, heightM, only, hidden }: RoomWallsProps) {
         const segments = wallSegments(wallLengthMm, ceilingHeightMm, wallOpenings(wall));
 
         return (
-          <group key={orientation}>
+          // §171: the item map's wall (and, inside it, each opening).
+          <group key={orientation} userData={{ [ITEM_MAP_TAG]: itemTag('wall', orientation) }}>
             {segments.map((seg, i) => {
               const segWidthM = mmToWorld(seg.widthMm);
               const segHeightM = mmToWorld(seg.heightMm);
@@ -1914,12 +1994,9 @@ function RoomWalls({ widthM, depthM, heightM, only, hidden }: RoomWallsProps) {
             })}
 
             {wallOpenings(wall).map((opening) => (
-              <OpeningInWall
-                key={opening.id}
-                opening={opening}
-                widthM={widthM}
-                depthM={depthM}
-              />
+              <group key={opening.id} userData={{ [ITEM_MAP_TAG]: itemTag('opening', opening.id) }}>
+                <OpeningInWall opening={opening} widthM={widthM} depthM={depthM} />
+              </group>
             ))}
           </group>
         );
@@ -1954,7 +2031,10 @@ function SurfacePatchMeshes({
   const inside = WALL_THICKNESS_M / 2 + 0.002;
   return (
     <>
-      {patches.map((p) => {
+      {/* §171: each patch is its own item in the item map. */}
+      {patches.map((p) => (
+        <group key={p.id} userData={{ [ITEM_MAP_TAG]: itemTag('patch', p.id) }}>
+        {(() => {
         const w = mmToWorld(p.widthMm);
         const h = mmToWorld(p.heightMm);
         const cx = mmToWorld(p.xMm + p.widthMm / 2);
@@ -1997,7 +2077,9 @@ function SurfacePatchMeshes({
             })}
           </Fragment>
         );
-      })}
+        })()}
+        </group>
+      ))}
     </>
   );
 }
@@ -2405,14 +2487,15 @@ function PlacedFixtures({ keep }: { keep?: (mount: FixtureMount) => boolean } = 
   return (
     <>
       {placements.map((placement) => (
-        <FixtureInScene
-          key={placement.fixture.id}
-          placement={placement}
-          isLit={litIds.has(placement.fixture.id) && lightEnv.fixtureLightsOn}
-          emissiveOn={lightEnv.fixtureEmissiveOn && placement.fixture.enabled}
-          castShadow={false}
-          quality={quality}
-        />
+        <group key={placement.fixture.id} userData={{ [ITEM_MAP_TAG]: itemTag('fixture', placement.fixture.id) }}>
+          <FixtureInScene
+            placement={placement}
+            isLit={litIds.has(placement.fixture.id) && lightEnv.fixtureLightsOn}
+            emissiveOn={lightEnv.fixtureEmissiveOn && placement.fixture.enabled}
+            castShadow={false}
+            quality={quality}
+          />
+        </group>
       ))}
     </>
   );

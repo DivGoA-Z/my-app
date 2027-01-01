@@ -9798,3 +9798,84 @@ and in `src/lib/pictureCheck/limits.ts` (for the app's sums). A test reads
   `{self_check: true}`); the pictures line for a token limit, including
   while editing; the business's read-only list.
 - **Not done:** not seen in a browser, and not run in the real Supabase.
+
+## §172 Self-checking pictures, Step 2: the item map (1 Jan 2027)
+
+**What:** the app now knows exactly which items a camera sees and where,
+from a hidden picture, taken with the same camera, in which each item is
+one flat colour (spec Step 2). Nothing a business sees changes. The
+software owner gets an **Item map** button in 3D, beside See prompt, that
+shows Camera 1's map over its colour preview.
+
+**How items are found in the scene:**
+- Every item's group in `Room3DCanvas` carries
+  `userData.itemMapId`:
+  - `cabinet:<id>`, `countertop:<cabinet id>`, `appliance:<id>`,
+    `obstacle:<id>`, `fixture:<id>`, `patch:<id>`;
+  - `wall:<side>`, with `opening:<id>` nested inside it;
+  - `floor:floor` and `ceiling:ceiling`.
+- A mesh belongs to the nearest tagged group above it, so a window's glass
+  is the window's, not the wall's.
+- Untagged meshes are drawn as "nothing" (black, index 0), so they still
+  hide what is behind them.
+- The tags are plain wrapper groups. They add no transform, and clicks
+  still reach the cabinet's own handler.
+
+**Why a render target, not the screen:**
+- The screen buffer may be antialiased, and a blended edge pixel would
+  decode as a different item.
+- Three.js (r170) applies tone mapping and the sRGB conversion only when
+  drawing to the screen. A render target gets neither, so a colour set in
+  linear space is read back exactly.
+- The map uses `samples: 0` and unsigned bytes, and reads back with
+  `readRenderTargetPixels`. Rows are flipped to top-first.
+- Glass is drawn solid. Editor furniture, the photo behind a window, lines,
+  points, sprites and fog are hidden.
+- Every material, visibility, the background, fog and the render target
+  are put back in `finally`. A test makes the draw throw and checks the
+  scene comes back unchanged.
+
+**The colour code:** index × 0x9E3779 mod 2^24. It's reversible (an odd
+number has an inverse mod 2^24), and neighbouring items come out in very
+different colours, so the saved PNG is readable by eye. A colour that
+decodes past the last item counts as nothing (the spec's "ignore colours
+that match no item").
+
+**Same moment:** `ViewFns.fromCamera` takes `{ itemMap: true }` and draws
+the map right after the line drawing and colour preview, from the same
+off-screen camera and at the same size. All three line up pixel for pixel.
+Make image's size is 1024×576. Step 8 scales the map to the picture's size
+for masks.
+
+**What the map says** (`summariseItemMap`, spec 4.4), for every tagged item
+in the design, including those with 0 pixels:
+- pixel count, share of the picture, box in pixels, and the inspectors'
+  `[ymin, xmin, ymax, xmax]` in 0–1000;
+- whether the item touches the edge of the picture;
+- **clearly visible** (at least 0.3% of the picture and off the edge),
+  **partly visible** (any other item with at least 50 pixels) or **out of
+  view**.
+
+The thresholds live in `lib/pictureCheck/limits.ts`.
+
+**Not in this step:**
+- Saving the map as a PNG with the job: there are no jobs until Step 7.
+  `itemMapPng` makes the PNG.
+- The sink's tap is part of the sink model, so it isn't a separate item.
+  If the trial shows taps need their own check, the sink model would need
+  a tagged tap.
+- "Stand at a camera to get a checked picture." (`NEEDS_A_CAMERA`) is
+  shown by Step 7's buttons. Make image already needs a camera.
+
+**Tested:**
+- Unit tests:
+  - every index decodes back exactly;
+  - unknown colours count as nothing;
+  - a made-up map's pixel counts, boxes, 0–1000 boxes and edge contact;
+  - clear, partly and out, including the 0.3% and 50-pixel lines;
+  - the outline mask;
+  - the draw uses flat, opaque, non-tone-mapped colours;
+  - a failed draw restores every material and the background.
+- **Not yet seen in a browser.** This step is done only once the owner has
+  checked the outlines on one real design.
+

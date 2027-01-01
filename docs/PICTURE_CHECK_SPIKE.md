@@ -117,6 +117,15 @@ takes as long as the blind inspector.
 
 ## Model default
 
+**The live app uses `gemini-2.5-flash-image`** (the owner checked the
+Cloudflare variable, 1 Jan 2027): the cheaper Flash model, not the Pro
+one. So the default change below has no effect live. It also means
+"today's Make image" in the trial (Step 10) is Flash, and that Step 7's
+quick pictures, which use the checked-picture model, will use a different
+model from today's pictures.
+
+### The default change
+
 `worker/renderHandler.ts`'s default changed from `gemini-3-pro-image-preview`
 to `gemini-3-pro-image`. The live `GEMINI_IMAGE_MODEL` variable lives in
 the Cloudflare dashboard and couldn't be read from here: see
