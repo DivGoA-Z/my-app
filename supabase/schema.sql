@@ -2867,8 +2867,12 @@ end $$;
 -- After each AI call: what it used. Into the business's token limit and
 -- onto the job. Allowed after the job has finished or run out of time,
 -- because a call claimed in time can come back late, and what it cost
--- must still count.
-create or replace function public.render_job_record(p_job text, p_kind text, p_tokens bigint, p_seconds numeric, p_model text)
+-- must still count. §175: p_result, an inspector's answer, is appended to
+-- the job's checks by the Worker that made the call, in the same step, so
+-- two inspectors finishing at once can't overwrite each other.
+-- (Re-created with the extra argument: drop the 5-argument one first.)
+drop function if exists public.render_job_record(text, text, bigint, numeric, text);
+create or replace function public.render_job_record(p_job text, p_kind text, p_tokens bigint, p_seconds numeric, p_model text, p_result jsonb default null)
 returns void
 language plpgsql
 security definer
@@ -2879,6 +2883,7 @@ declare
 begin
   if p_kind not in ('picture', 'inspector') then raise exception 'Unknown call kind %', p_kind; end if;
   if p_tokens < 0 or p_tokens > 5000000 or p_seconds < 0 or p_seconds > 3600 then raise exception 'Usage out of range'; end if;
+  if p_result is not null and octet_length(p_result::text) > 200000 then raise exception 'Check result too large'; end if;
   select * into j from public.render_jobs
     where id = p_job and business_id = public.current_business_id_for_write() and created_by = auth.uid()
     for update;
@@ -2886,7 +2891,8 @@ begin
   update public.render_jobs set
     tokens = tokens + p_tokens,
     calls = calls || jsonb_build_array(jsonb_build_object(
-      'kind', p_kind, 'model', left(p_model, 120), 'tokens', p_tokens, 'seconds', p_seconds, 'at', now()))
+      'kind', p_kind, 'model', left(p_model, 120), 'tokens', p_tokens, 'seconds', p_seconds, 'at', now())),
+    checks = case when p_result is null then checks else checks || jsonb_build_array(p_result) end
   where id = j.id;
   insert into public.ai_usage_events (business_id, user_id, kind, images, tokens, model, job_id)
     values (j.business_id, auth.uid(), 'image', 0, p_tokens, left(p_model, 120), j.id);
@@ -2939,13 +2945,13 @@ revoke execute on function public.render_job_typical_tokens(text, text) from pub
 revoke execute on function public.render_job_mine(text) from public, anon, authenticated;
 revoke execute on function public.render_job_start(text, text, text, text) from public, anon;
 revoke execute on function public.render_job_claim(text, text) from public, anon;
-revoke execute on function public.render_job_record(text, text, bigint, numeric, text) from public, anon;
+revoke execute on function public.render_job_record(text, text, bigint, numeric, text, jsonb) from public, anon;
 revoke execute on function public.render_job_update(text, jsonb) from public, anon;
 revoke execute on function public.render_job_finish(text, text) from public, anon;
 grant execute on function public.render_job_caps(text) to authenticated;
 grant execute on function public.render_job_start(text, text, text, text) to authenticated;
 grant execute on function public.render_job_claim(text, text) to authenticated;
-grant execute on function public.render_job_record(text, text, bigint, numeric, text) to authenticated;
+grant execute on function public.render_job_record(text, text, bigint, numeric, text, jsonb) to authenticated;
 grant execute on function public.render_job_update(text, jsonb) to authenticated;
 grant execute on function public.render_job_finish(text, text) to authenticated;
 

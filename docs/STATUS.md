@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 2 Jan 2027 (§152–§174 added; earlier sections not
+**Last updated:** 2 Jan 2027 (§152–§175 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -132,7 +132,9 @@ re-checked). Everything is on `main`.
   each problem once for approval. Step 4 built (§174): with the switch
   on, Make image and See prompt describe only what Camera 1 sees, plus a
   checklist for the inspectors and a "The picture may guess" note. Step
-  5 (the inspectors) is next.
+  5 built (§175): the two inspectors' route, run once for real on Neha
+  Verma's picture (22 s for both; it found the owner's chimney-shape
+  problem). Step 6 (the decision, plain code) is next.
 - **Setup screen** (§167) on a new business's first sign-in: business
   details → main rates (board per sheet) → catalogue → fitting a wall →
   done. Skippable; comes back until finished; existing businesses never
@@ -185,6 +187,9 @@ still checked by eye.
 
 ## Your to-dos before using this branch
 
+0. **From 2 Jan, later (§175, the inspectors):** re-run `supabase/schema.sql`
+   (the job record now saves each inspector's answer), then
+   `supabase/render_jobs_check.sql`.
 0. **From 2 Jan (§173, Known problems):**
    - Re-run `supabase/schema.sql` (the Known problems table and its five
      starting rows), then run `supabase/isolation_check.sql`.

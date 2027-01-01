@@ -14,7 +14,8 @@
 --      next press is refused; a quick picture needs less, so it still may;
 --   5. a press costs one picture in the picture limit, whatever it takes;
 --   6. the browser can't change a job's counters or status, or write a job
---      directly, and a job can't be claimed on after its 6 minutes.
+--      directly, and a job can't be claimed on after its 6 minutes;
+--   (4 also checks that inspectors' answers are saved on the job, §175.)
 --
 -- Success: one row, "ALL PICTURE-JOB CHECKS PASSED". Any failure stops with
 -- a red error naming the check.
@@ -79,6 +80,10 @@ begin
   perform public.render_job_record('jc-checked', 'picture', 40000, 18.0, 'gemini-nano-banana-3');
   perform public.render_job_record('jc-checked', 'inspector', 80000, 30.0, 'gemini-3.8-flash');
   assert (select tokens from public.render_jobs where id = 'jc-checked') = 160000, '4: job tokens';
+  -- §175: an inspector's answer is saved on the job with its call.
+  perform public.render_job_record('jc-checked', 'inspector', 0, 12.5, 'gemini-3.8-flash', '{"inspector": "blind", "answer": {"counts": []}}');
+  perform public.render_job_record('jc-checked', 'inspector', 0, 14.0, 'gemini-3.8-flash', '{"inspector": "compare", "answer": {"layout_same": "yes"}}');
+  assert (select jsonb_array_length(checks) from public.render_jobs where id = 'jc-checked') = 2, '4: both answers saved on the job';
   assert (public.my_usage_status()->'used'->>'tokens_day')::bigint = 160000, '4: tokens counted in the business limit';
   perform public.render_job_finish('jc-checked', 'done');
   -- ...and the next press is refused, checked or quick (over the limit).

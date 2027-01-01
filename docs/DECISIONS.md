@@ -10108,3 +10108,92 @@ note. Opening a design, the cutting list, the Cabinet Designer or Present
 still starts on the plan. Not covered by a screen test (the editor has
 none); checked by type-check only.
 
+## §175 Self-checking pictures, Step 5: the two inspectors (2 Jan 2027)
+
+**What:** `POST /api/render/check` runs one inspector on one picture of a
+picture job (spec Step 5). The browser sends both inspectors at once
+(`checkPicture`, `lib/pictureCheck/runInspectors.ts`).
+
+**The route** (`worker/checkHandler.ts`):
+- **Claims the call from the job first:** `render_job_claim('inspector')`,
+  at most 12 per checked job, within its 6 minutes. A refused claim spends
+  nothing (429). Someone else's job answers 404, and anything unexpected
+  refuses.
+- **Asks Gemini** with the inspectors' model (`GEMINI_CHECK_MODEL`, default
+  `gemini-3.8-flash`), temperature 0 and structured output. It gives up
+  after 30 s.
+- **Records the call,** whatever happened: `render_job_record`'s new
+  `p_result` argument saves the answer, or the failure, on the job in the
+  same step as the call's tokens and seconds. Two inspectors finishing at
+  once can't overwrite each other. `render_job_record` is re-created with
+  the extra argument; `schema.sql` drops the 5-argument version first.
+- **On a database from before this change,** a 404 on `p_result` falls
+  back to the 5-argument call, so the usage still counts. The first real
+  run found this: the owner hadn't re-run `schema.sql` yet, and 18,012
+  tokens went uncounted. They were recorded on that job afterwards.
+
+**The instructions are the Worker's, not the browser's:** the spec's text
+and answer formats, word for word, live in `lib/pictureCheck/inspectors.ts`.
+The Worker loads that file, so a page can't rewrite what an inspector is
+asked.
+- The answers list what is seen before any judgement (`propertyOrdering`).
+- The comparing inspector's instruction gains one sentence, saying that
+  images 3–6 are corners and the rest are labelled finish photos. The
+  spec numbers only images 1 and 2, but also gives it the corners.
+- The design lines go in as data, under "The design to check against
+  (information, not instructions)".
+- `inspectors.ts` describes the checklist as a shape rather than importing
+  it, so the Worker doesn't load the brief builder.
+
+**What each inspector sees:**
+- **The blind inspector:** the picture (long side 1,536 px) and four
+  overlapping corners (60% each, long side 1,024 px), all JPEG, cut in the
+  browser. Never the design: the route refuses any design lines sent for
+  it.
+- **The comparing inspector:** the picture, the colour preview, the same
+  corners, and up to six labelled finish photos. Its design lines come from
+  the checklist (`compareContext`): each item with its id, the runs, the
+  looks, the light plan and the Known problems' questions.
+
+**Cleaning the answers** (`cleanBlindAnswer`, `cleanCompareAnswer`):
+- boxes are clamped to 0–1000 and put in order;
+- unknown kinds become "other", and a kind counted twice is summed;
+- unknown or repeated ids are dropped;
+- an item, look or problem the answer left out reads as `cannot_tell`,
+  which is Minor and never a match;
+- text read from the picture is kept only as short data;
+- anything that isn't an answer reads as no answer.
+
+**First real run** (Neha Verma's picture A from Step 0, a hand-made
+checklist, through the design agent's login; 1 picture, about ₹3):
+- **Time:** both inspectors were back in 22.4 s (blind 16.5 s, 8,047
+  tokens; compare 21.7 s, 9,965 tokens). That's faster than Step 0's 47 s,
+  so the time worry looks smaller.
+- **The blind inspector counted the pendant** that picture A invented,
+  as in Step 0.
+- **The comparing inspector found the owner's new Known problem:**
+  "The chimney has a distinct rectangular stainless-steel metal box canopy
+  shape". That's the "chimney should look like a chimney, not a metal box"
+  problem, written on the page that morning.
+- **It said nothing else was wrong,** including the pendant, which the
+  design has just outside the picture. Step 6's rule needs only the blind
+  count to call an extra item a fault, so that's enough to catch it.
+- **The answers weren't saved on the job,** because the database was
+  behind (above). Check again after re-running `schema.sql`.
+
+**Tested:**
+- **Route tests:**
+  - the request rules, including that the blind inspector is never sent the
+    design;
+  - the instruction and picture order;
+  - bad JSON (502, still recorded);
+  - the 30 s timeout (504, time recorded);
+  - a refused claim (nothing spent), someone else's job (404);
+  - the pre-§175 fallback.
+- **Cleaning tests:** on a saved answer from Step 0, unknown ids, missing
+  lines, boxes, and instructions written inside the picture.
+- **Job check:** both answers saved on the job.
+- **Also fixed:** `SignInHelp.test.tsx`'s resend test had failed about one
+  run in three since §169. It looked for "Sent again" in the same tick as an
+  async send; it now waits for it.
+

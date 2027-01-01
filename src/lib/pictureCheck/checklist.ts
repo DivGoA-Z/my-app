@@ -18,26 +18,8 @@ import { itemTag, type ItemInView, type ItemMapSummary } from './itemMap';
 import { problemsForPrompt, type Area, type ProblemInUse } from './knownProblemRules';
 import { sideOf, type Side } from './inView';
 
-// What the blind inspector counts (spec Step 5): always the full list, so
-// the list itself gives nothing away.
-export const ITEM_KINDS = [
-  'chimney',
-  'hob',
-  'sink',
-  'tap',
-  'fridge',
-  'oven',
-  'microwave',
-  'dishwasher',
-  'water_purifier',
-  'window',
-  'door',
-  'pendant',
-  'stool',
-  'island',
-  'tall_unit',
-] as const;
-export type ItemKind = (typeof ITEM_KINDS)[number];
+import { ITEM_KINDS, type ItemKind } from './kinds';
+export { ITEM_KINDS, type ItemKind };
 
 const APPLIANCE_KIND: Partial<Record<PlacedApplianceItem['applianceType'], ItemKind>> = {
   chimney: 'chimney',

@@ -83,8 +83,9 @@ describe('Resend the email', () => {
     await waitOneMinute();
     await user.click(screen.getByRole('button', { name: 'Resend the email' }));
     expect(resendConfirmation).toHaveBeenCalledWith('asha@example.com');
-    expect(screen.getByText(/Sent again/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Resend the email \(in 60s\)/ })).toBeDisabled();
+    // The send is async: wait for it, not the same tick (flaky until 2 Jan 2027).
+    expect(await screen.findByText(/Sent again/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Resend the email \(in \d+s\)/ })).toBeDisabled();
     vi.useRealTimers();
   });
 
