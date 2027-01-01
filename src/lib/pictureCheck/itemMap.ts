@@ -16,6 +16,11 @@
 import { CLEARLY_VISIBLE_SHARE, PARTLY_VISIBLE_MIN_PX } from './limits';
 
 export const ITEM_MAP_TAG = 'itemMapId';
+// On a mesh that is hidden everywhere except the item map: the pane that
+// fills a window or doorway. A window in 3D is a hole with a photo behind
+// it, and the photo isn't part of the room (HIDE_IN_STRUCTURE), so without
+// the pane a window had almost no pixels and read as out of view.
+export const ITEM_MAP_ONLY = 'itemMapOnly';
 
 export type ItemMapKind = 'cabinet' | 'countertop' | 'appliance' | 'obstacle' | 'opening' | 'fixture' | 'patch' | 'wall' | 'floor' | 'ceiling';
 

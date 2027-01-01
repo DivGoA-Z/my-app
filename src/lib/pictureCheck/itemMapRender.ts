@@ -11,7 +11,9 @@
 // conversion (r170: a render target gets neither). The colours are set in
 // linear space so they're stored exactly as written. Glass is drawn solid.
 // Editor furniture (HIDE_IN_SNAPSHOT), the photo behind a window
-// (HIDE_IN_STRUCTURE), lines, points and fog are left out.
+// (HIDE_IN_STRUCTURE), lines, points and fog are left out; the pane that
+// fills each window and doorway (ITEM_MAP_ONLY), hidden everywhere else,
+// is drawn, so an opening counts as its whole area.
 //
 // Every material, visibility, the background, fog and the render target go
 // back in `finally`: a failed capture must never leave the editor in flat
@@ -19,7 +21,7 @@
 
 import * as THREE from 'three';
 import { HIDE_IN_SNAPSHOT, HIDE_IN_STRUCTURE } from '../viewSnapshot';
-import { colourForIndex, ITEM_MAP_TAG } from './itemMap';
+import { colourForIndex, ITEM_MAP_ONLY, ITEM_MAP_TAG } from './itemMap';
 
 export interface RawItemMap {
   widthPx: number;
@@ -52,6 +54,10 @@ export function renderItemMap(gl: ItemMapRenderer, scene: THREE.Scene, camera: T
       if ((furniture || notGeometry) && o.visible) {
         o.visible = false;
         restores.push(() => (o.visible = true));
+      } else if (o.userData[ITEM_MAP_ONLY] && !o.visible) {
+        // The pane in a window or doorway: shown for this frame only.
+        o.visible = true;
+        restores.push(() => (o.visible = false));
       }
     });
 

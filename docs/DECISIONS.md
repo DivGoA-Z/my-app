@@ -9841,6 +9841,16 @@ different colours, so the saved PNG is readable by eye. A colour that
 decodes past the last item counts as nothing (the spec's "ignore colours
 that match no item").
 
+**Windows and doorways needed a pane of their own** (found by the owner on
+Neha Verma's kitchen: the window read "Out of view"):
+- In 3D a window is a hole, with a photo of the outside behind it (tagged
+  HIDE_IN_STRUCTURE, so the line drawing shows an opening).
+- The map hid that photo too, so a window was left with almost no pixels.
+- Each opening now has a plane exactly filling it. It is invisible in the
+  3D view, the line drawing and the colour preview, and drawn only in the
+  map (`ITEM_MAP_ONLY`).
+- Its raycast is off, so it can't catch a click.
+
 **Same moment:** `ViewFns.fromCamera` takes `{ itemMap: true }` and draws
 the map right after the line drawing and colour preview, from the same
 off-screen camera and at the same size. All three line up pixel for pixel.

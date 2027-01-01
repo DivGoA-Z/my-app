@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { colourForIndex, decodeItemMap, indexForColour, ITEM_MAP_TAG, itemMapEdges, itemTag, summariseItemMap } from './itemMap';
+import { colourForIndex, decodeItemMap, indexForColour, ITEM_MAP_ONLY, ITEM_MAP_TAG, itemMapEdges, itemTag, summariseItemMap } from './itemMap';
 import { renderItemMap, type ItemMapRenderer } from './itemMapRender';
 
 // A made-up map: one index per pixel, as rows of digits.
@@ -130,6 +130,22 @@ describe('drawing the map', () => {
     const [r, g, b] = colourForIndex(1);
     expect([d.color.r, d.color.g, d.color.b].map((v) => Math.round(v * 255))).toEqual([r, g, b]);
     expect([u.color.r, u.color.g, u.color.b]).toEqual([0, 0, 0]);
+  });
+
+  it('the pane in a window is drawn in the map only, as the window', () => {
+    const { s } = scene();
+    const opening = new THREE.Group();
+    opening.userData[ITEM_MAP_TAG] = 'opening:w1';
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
+    pane.visible = false;
+    pane.userData[ITEM_MAP_ONLY] = true;
+    opening.add(pane);
+    s.add(opening);
+    let shownInMap = false;
+    const map = renderItemMap(fakeGl(() => (shownInMap = pane.visible)), s, new THREE.PerspectiveCamera(60, 1), 4, 2);
+    expect(shownInMap).toBe(true);
+    expect(map.tags).toContain('opening:w1');
+    expect(pane.visible).toBe(false);
   });
 
   it('a failed capture puts every material and the background back', () => {

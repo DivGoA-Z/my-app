@@ -106,7 +106,7 @@ import { elevationSheetSvg } from '../../lib/elevationSheet';
 import { svgToPng } from '../../lib/svgToPng';
 import { HIDE_IN_SNAPSHOT, HIDE_IN_STRUCTURE, GUIDE_IMAGE_SIZE, cameraPose, renderColour, renderStructure } from '../../lib/viewSnapshot';
 import type { CameraPose, StructureOptions } from '../../lib/viewSnapshot';
-import { ITEM_MAP_TAG, itemTag, parseItemTag } from '../../lib/pictureCheck/itemMap';
+import { ITEM_MAP_ONLY, ITEM_MAP_TAG, itemTag, parseItemTag } from '../../lib/pictureCheck/itemMap';
 import { ItemMapDialog, type ItemMapCapture } from './ItemMapDialog';
 import { renderItemMap, type RawItemMap } from '../../lib/pictureCheck/itemMapRender';
 import { downloadBlob } from '../../lib/downloadBlob';
@@ -2161,6 +2161,15 @@ function OpeningInWall({
 
   return (
     <group>
+      {/* §172: the pane filling the opening, drawn ONLY in the item map
+          (lib/pictureCheck/itemMap.ts), so the whole window or doorway
+          counts as the opening there. Invisible in the 3D view, the line
+          drawing and the colour preview. */}
+      {/* raycast off: it must never catch a click or a walkthrough step. */}
+      <mesh visible={false} position={at(0)} rotation={faceRotation} userData={{ [ITEM_MAP_ONLY]: true }} raycast={() => null}>
+        <planeGeometry args={[openingWidthM, openingHeightM]} />
+        <meshBasicMaterial side={THREE.DoubleSide} />
+      </mesh>
       {/* BACKDROP — set BEHIND the wall and deliberately OVERSIZED, so
           moving your head shows parallax through the opening instead of
           revealing the plane's edges.
