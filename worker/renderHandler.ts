@@ -27,7 +27,10 @@ export interface RenderEnv extends SupabaseEnv {
   GEMINI_PROXY?: GeminiProxyNamespace;
 }
 
-export const DEFAULT_IMAGE_MODEL = 'gemini-3-pro-image-preview';
+// Was 'gemini-3-pro-image-preview' until 1 Jan 2027: Google lists the
+// preview as shut down on 25 June 2026 (our key still listed it that day),
+// replaced by the same model without "-preview".
+export const DEFAULT_IMAGE_MODEL = 'gemini-3-pro-image';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 export type RenderPart = { text: string } | { image: { mimeType: string; data: string } };

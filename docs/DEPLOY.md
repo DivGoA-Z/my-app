@@ -291,7 +291,8 @@ business's limits, which you set on the **Usage** page.
 4. **Cloudflare** → `my-app` → **Settings → Variables and secrets**:
    - `GEMINI_API_KEY` = that key, as a **Secret**
    - optional `GEMINI_IMAGE_MODEL`: the model name. Default
-     `gemini-3-pro-image-preview` ("Nano Banana Pro"). For the cheaper
+     `gemini-3-pro-image` ("Nano Banana Pro"; the `-preview` name is
+     shut down). For the cheaper
      Flash model, `gemini-2.5-flash-image`. Check AI Studio for current
      names.
    - For a branch preview, add `GEMINI_API_KEY` as a preview **Secret**
