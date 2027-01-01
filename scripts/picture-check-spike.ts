@@ -137,9 +137,12 @@ async function inspectorImages(png: string): Promise<RenderPart[]> {
 }
 
 // ---- 1 & 2: two starting pictures at the same time --------------------
+// Labelled with the file names the brief's referenceImages use, as the app
+// does (the first run, on 1 Jan 2027, labelled them "kitchen-guide.png").
+const refs = (brief as { referenceImages?: { kind: string; file: string }[] }).referenceImages ?? [];
 const images = [
-  { file: `${brief.designName ? 'kitchen' : 'design'}-guide.png`, mimeType: 'image/png' as const, data: guide },
-  { file: 'kitchen-colour.png', mimeType: 'image/png' as const, data: colour },
+  { file: refs.find((r) => r.kind === 'line-render')?.file ?? 'kitchen-guide.png', mimeType: 'image/png' as const, data: guide },
+  { file: refs.find((r) => r.kind === 'colour-render')?.file ?? 'kitchen-colour.png', mimeType: 'image/png' as const, data: colour },
 ];
 const startParts = renderParts(brief, images, BUILT_IN_PROMPT);
 console.log(`Models: pictures ${IMAGE_MODEL}, checks ${CHECK_MODEL}. Making two pictures…`);
@@ -230,16 +233,22 @@ results.push(maskResult);
 console.log(`3-masked-edit: ${maskResult.ok ? 'OK' : 'FAILED'} ${maskResult.seconds}s ₹${maskResult.inr} ${maskResult.note}`);
 
 // ---- 4: whole-picture relight ------------------------------------------
-const lightPlan = (brief.lighting as { fixtures?: { kind: string; on: boolean; colourTempK?: number }[] }).fixtures
-  ?.filter((f) => f.on)
-  .map((f) => `${f.kind}${f.colourTempK ? ` (${f.colourTempK} K, warm)` : ''}`)
-  .join(', ');
+// A stand-in for Step 4's light plan, from the brief. "Fixtures off"
+// switches every fixture off whatever its own flag says.
+const lighting = brief.lighting as { mode?: string; fixtures?: { kind: string; on: boolean; colourTempK?: number }[] };
+const fixturesOff = /off/i.test(lighting.mode ?? '');
+const lightsOn = fixturesOff ? [] : (lighting.fixtures ?? []).filter((f) => f.on).map((f) => `${f.kind}${f.colourTempK ? ` (${f.colourTempK} K)` : ''}`);
+const windows = (brief.openings as { kind: string; wall: string }[]).filter((o) => o.kind === 'Window');
+const lightPlan = [
+  lightsOn.length ? `Lights that are on: ${lightsOn.join(', ')}.` : 'All light fittings are switched off.',
+  windows.length ? `Daylight comes in through the window on the ${windows.map((w) => w.wall).join(' and ')} wall.` : 'No window is in this room.',
+].join(' ');
 console.log('Relight…');
 const relight = await imageCall('4-relight', [
   { text: 'Image 1 is the photo to improve. Image 2 is a rough 3D preview of the same kitchen from the same camera.' },
   { image: { mimeType: 'image/png', data: basePng.toString('base64') } },
   { image: { mimeType: 'image/png', data: colour } },
-  { text: `Keep every object, shape, size, position, colour and material exactly as it is. Change only the light, shadows and surface realism, so it looks like a real photograph. Lights that are on: ${lightPlan}. No window is in this room. Soft shadows fall under the wall units and where objects meet the counter.` },
+  { text: `Keep every object, shape, size, position, colour and material exactly as it is. Change only the light, shadows and surface realism, so it looks like a real photograph. ${lightPlan} Soft shadows fall under the wall units and where objects meet the counter.` },
 ]);
 results.push(relight);
 console.log(`4-relight: ${relight.ok ? 'OK' : 'FAILED'} ${relight.seconds}s ₹${relight.inr} ${relight.note}`);
@@ -283,19 +292,20 @@ const cab = brief.cabinets as { type: string; against?: { wall: string }; finish
 const itemsList = [
   ...cab.map((c, i) => `cab-${i + 1}: ${c.type} on the ${c.against?.wall ?? '?'} wall`),
   ...(brief.appliances as { type: string; appearance?: string }[]).map((a, i) => `app-${i + 1}: ${a.type}, ${a.appearance ?? ''}`),
+  ...(brief.openings as { kind: string; wall: string }[]).map((o, i) => `open-${i + 1}: ${o.kind} on the ${o.wall} wall`),
 ];
 const finishes = [...new Set(cab.map((c) => `${c.finish?.name} (${c.finish?.colourName ?? ''})`))];
 const comparePrompt = `Image 1 is a photo that should show the kitchen in image 2. Image 2 is a rough 3D preview from the same camera: trust it for which item goes where, not for realism. For each line, first write what you see in the photo, then judge it. Ordinary changes from lighting and shadow are a match. Use "different" only when a customer would notice. Use "cannot_tell" when you can't see it well enough. For each appliance, look at its edges: does it sit flush with its neighbours, at the right size, resting on something? For each known problem, say whether you can actually see it in the photo.
 
 Items (itemId: what): ${itemsList.join('; ')}
-Runs: north wall and west wall, base and wall units.
+Runs: each wall's base and wall units, left to right.
 Looks: cabinet-fronts: ${finishes.join(' / ')}; countertop: ${(brief.countertop as { finish: { name: string } }).finish.name}; floor: ${(brief.room as { floor: { name: string } }).floor.name}.
-Light plan: ${lightPlan}. No window in this room.
+Light plan: ${lightPlan}
 Known problems:
 kp-1: Compared with the layout image, is any appliance, cabinet or fitting absent, repeated or added?
 kp-2: Look at the chimney and the hob below it. Is the chimney shifted sideways, or wider or narrower, compared with the layout image?
 kp-3: Look at the edges of each appliance. Does any float, overlap its neighbour or show a gap that the layout image doesn't have?
-kp-4: Look under the wall units and where objects touch the counter. Are soft shadows absent, or do shadows fall in conflicting directions?`;
+kp-4: Look under the wall units and where objects touch the counter. Are soft shadows absent, or do shadows fall in conflicting directions?${windows.length ? '\nkp-5: Is the window wider, narrower, taller, shorter or in a different place than in the layout image?' : ''}`;
 
 console.log('Two inspectors…');
 const [blind, compare] = await Promise.all([

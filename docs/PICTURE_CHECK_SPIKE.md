@@ -1,5 +1,8 @@
 # Picture-check spike (Step 0 of SELF_CHECKING_PICTURES_SPEC.md)
 
+Two runs, both 1 Jan 2027. **Run 2** (Neha Verma's kitchen, a fuller
+design) is at the end, with the combined estimates; read that first.
+
 Run 1 Jan 2027 on the laptop with `scripts/picture-check-spike.ts`, on our
 own design "Kitchen - Ground Floor", camera "Sink View" (the saved guide,
 colour preview and brief in `claude-reads/`). The pictures and answers are
@@ -118,3 +121,106 @@ takes as long as the blind inspector.
 to `gemini-3-pro-image`. The live `GEMINI_IMAGE_MODEL` variable lives in
 the Cloudflare dashboard and couldn't be read from here: see
 **Workers → my-app → Settings → Variables and secrets**.
+
+---
+
+## Run 2: Neha Verma's kitchen ("New Layout", Camera 1, Styled)
+
+Files downloaded fresh from the app (`claude-reads/neha-verma/`); results in
+`claude-reads/picture-check-spike-neha/`.
+
+**What the design has:**
+- in view: the window and the sink with its tap (north wall), the hob with
+  the chimney above it (west wall), the tall unit, the charcoal tambour
+  unit, and wall units with black tinted-glass doors on both sides of the
+  chimney;
+- out of view: the water purifier (east wall, mounted 300–700 mm high,
+  behind the units), the door (behind the camera) and the pendant (6°
+  above the top of the picture);
+- all light fittings set to off, so only daylight from the window.
+
+The script now takes the window and the lights from the design, and labels
+the pictures with the brief's own file names (run 1 used slightly different
+names).
+
+| # | Call | Worked? | Seconds | Tokens | ₹ |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Starting picture A, 2K | Yes | 24.3 | 21,571 | 9.08 |
+| 2 | Starting picture B, 2K, at the same time | Yes | 18.3 | 20,402 | 8.29 |
+| 3 | Masked edit (add a herb pot) | Yes | 32.8 | 5,117 | 5.63 |
+| 4 | Relight of A | Yes | 22.5 | 5,208 | 5.66 |
+| 5 | Blind inspector on A | Yes, valid JSON | 20.3 | 8,891 | 1.49 |
+| 6 | Comparing inspector on A | Yes, valid JSON | 27.8 | 6,737 | 1.47 |
+| | **Total** | | | **67,926** | **31.62** |
+
+### What came out (checked by eye against the design)
+
+**Picture A:**
+- **Right:**
+  - the window is in the right place and shape;
+  - the chimney sits over the hob;
+  - the tinted-glass wall units on both sides of the chimney are right;
+  - the finishes are right: beige fronts, green stone top, wood floor;
+  - the daylight is right, with the fittings off.
+- **Wrong: a pendant lamp is drawn in the top right.** The design has one,
+  but it sits just above the picture, so it shouldn't show.
+
+**Picture B:**
+- **Right:**
+  - the window;
+  - the hob and chimney;
+  - the teak ceiling, which is the design's finish.
+- **Wrong:**
+  - **open shelves instead of the tinted-glass doors** beside the chimney;
+  - **the water purifier is drawn on the wall** at the right edge, though the
+    design has it low, behind the units.
+
+**Masked edit:** the pot was added inside the marked area, and the rest
+changed by 0.4 of 255 again. The marked area overlapped the hob's left
+edge, and the pot now covers part of the hob. A patch can damage what shares
+its area, so Step 8's masks should stay off items that aren't faulty.
+
+**Relight:** a subtle change; the pendant stayed. That is right: a relight
+must not change items.
+
+### What the inspectors said about A
+
+- **Both caught the pendant:**
+  - the blind inspector counted one;
+  - the comparing inspector answered known problem 1 with "a ceiling pendant
+    light has been added… absent in the layout preview".
+
+  Under the spec, with the item map saying the pendant is out of view, that
+  is a Must-fix. Here the check works as designed.
+- **The comparing inspector said the purifier and the door were missing.**
+  - **Step 2's item map is essential:** the inspector marks "missing"
+    whatever the design holds. Without the map showing both are out of view,
+    that would be a false alarm and a wasted repair.
+  - **The check itself is right:** the blind inspector saw neither, and the
+    item map turns this into "not expected here".
+- **The blind inspector's cabinet counts are unreliable:** 2 wall and 2 base
+  units in a kitchen full of them. Cabinets should be judged by the
+  comparing inspector's runs and looks (as the spec does), never by counts.
+- **B's glass-door fault was not tested,** since the inspectors ran on A
+  only. This stand-in checklist gave one line for all the fronts. Step 4's
+  checklist must name special fronts (glass, open shelves, tambour) as their
+  own looks lines, or this kind of fault goes unnoticed.
+- **Lighting and fake look:** the inspectors reported the light as "daylight
+  through the north window, interior lights off" (a match), and no fake or
+  lighting signs.
+
+## Both runs together: expected time and cost of a press
+
+The inspectors took 47 s and 28 s for the slower of the pair (run 1, run 2),
+and the pictures 28 s and 24 s for the slower of the pair.
+
+| Run | Time | Tokens | ₹ |
+| --- | --- | --- | --- |
+| Quick picture | 18–28 s | 17,000–22,000 | 7–9 |
+| **Shortest checked** (no turns) | **about 50–75 s** | **71,000–73,000** | **about 23** |
+| **Longest** (two turns and the final relight) | **about 3¾–5⅓ min** | **about 140,000** | **about 49–52** |
+
+- Cost is steady across both runs and within the spec (₹23 and ₹55).
+- **Time varies mostly with the blind inspector.** At run 1's speed the
+  longest run passes the 5-minute stop. At run 2's speed it fits.
+- `limits.ts` starting values: **checked 100,000 tokens, quick 20,000.**
