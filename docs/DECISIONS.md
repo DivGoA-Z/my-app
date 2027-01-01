@@ -10099,3 +10099,12 @@ Verma's kitchen. The spike's figures are unaffected.
   - no customer name.
 - **Not seen in a browser.**
 
+**Back to the 3D view (2 Jan 2027, the owner):** the note's links open the
+Catalogue, and its "Back to … kitchen" button reopened the design on the
+plan. The editor now reports the view it was in when it opens the
+Catalogue (`onManageCatalogue(section, from)`), and App reopens it there
+(`DesignEditor initialView`). This covers every Manage link, not just the
+note. Opening a design, the cutting list, the Cabinet Designer or Present
+still starts on the plan. Not covered by a screen test (the editor has
+none); checked by type-check only.
+

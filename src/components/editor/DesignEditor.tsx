@@ -84,7 +84,7 @@ import { PlaceDragLayer } from './PlaceDragLayer';
 import { cn } from '@/lib/utils';
 
 type Tool = 'cabinets' | 'appliances' | 'pillars' | 'doors' | 'lights' | 'cameras' | 'surfaces';
-type EditorView = 'plan' | '3d' | 'elevation';
+export type EditorView = 'plan' | '3d' | 'elevation';
 
 const TOOLS: { id: Tool; label: string; Icon: typeof Boxes }[] = [
   { id: 'cabinets', label: 'Cabinets', Icon: Boxes },
@@ -108,12 +108,17 @@ export function DesignEditor({
   onOpenCutList,
   onOpenDesigner,
   onManageCatalogue,
+  initialView = 'plan',
 }: {
   onBack: () => void;
   onPresent: () => void;
   onOpenCutList: (quoteId?: string) => void;
   onOpenDesigner: (cabinetId: string) => void;
-  onManageCatalogue: (section: InventorySection) => void;
+  // With the view it was opened from, so "Back to … kitchen" returns there
+  // (the 3D view, for the "may guess" note's links, §174).
+  onManageCatalogue: (section: InventorySection, from: EditorView) => void;
+  // The view to open on: where "Back" from the Catalogue returns to.
+  initialView?: EditorView;
 }) {
   const currentProject = useLayoutStore((s) => s.currentProject);
   const currentLayout = useLayoutStore((s) => s.currentLayout);
@@ -133,7 +138,8 @@ export function DesignEditor({
   const select = useLayoutStore((s) => s.select);
   const bom = useBOM();
 
-  const [view, setView] = useState<EditorView>('plan');
+  const [view, setView] = useState<EditorView>(initialView);
+  const manageCatalogue = (section: InventorySection) => onManageCatalogue(section, view);
   // Set the first time the 3D tab is shown, and never unset (§108).
   // Adjusted during render, not in an effect (CLAUDE.md).
   const [visited3d, setVisited3d] = useState(false);
@@ -216,9 +222,9 @@ export function DesignEditor({
   }
 
   const toolPanel: Record<Tool, ReactNode> = {
-    cabinets: <CabinetToolbar onManageInventory={() => onManageCatalogue('cabinets')} />,
-    appliances: <ApplianceToolbar onManageInventory={() => onManageCatalogue('appliances')} />,
-    pillars: <ObstacleToolbar onManageInventory={() => onManageCatalogue('obstacles')} />,
+    cabinets: <CabinetToolbar onManageInventory={() => manageCatalogue('cabinets')} />,
+    appliances: <ApplianceToolbar onManageInventory={() => manageCatalogue('appliances')} />,
+    pillars: <ObstacleToolbar onManageInventory={() => manageCatalogue('obstacles')} />,
     doors: <OpeningToolbar />,
     lights: <LightingToolbar />,
     cameras: <CameraToolbar />,
@@ -565,7 +571,7 @@ export function DesignEditor({
               session that never opens 3D pays nothing. */}
           {!isLoading && visited3d && (
             <div className={cn('flex-1 overflow-y-auto p-4 md:p-6', view !== '3d' && 'hidden')}>
-              <Room3DCanvas widthMm={roomWidthMm} depthMm={roomDepthMm} active={view === '3d'} onManageCatalogue={onManageCatalogue} />
+              <Room3DCanvas widthMm={roomWidthMm} depthMm={roomDepthMm} active={view === '3d'} onManageCatalogue={manageCatalogue} />
             </div>
           )}
         </main>

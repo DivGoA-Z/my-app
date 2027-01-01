@@ -13,7 +13,7 @@ import { CutListView } from './components/cutlist/CutListView';
 import { ConstructionSettingsManager } from './components/workshop/ConstructionSettingsManager';
 import { RateCardManager } from './components/inventory/RateCardManager';
 import { CabinetDesignerPage, type DesignerTarget } from './components/designer/CabinetDesignerPage';
-import { DesignEditor } from './components/editor/DesignEditor';
+import { DesignEditor, type EditorView } from './components/editor/DesignEditor';
 import { AppShell, PageHeader, type ShellPage } from './components/shell/AppShell';
 import { HomePage } from './components/home/HomePage';
 import { CustomersPage } from './components/customers/CustomersPage';
@@ -109,6 +109,9 @@ function App() {
   // set by whichever toolbar's "Manage" button was clicked, undefined
   // for the dashboard's generic "Manage Inventory" button.
   const [manageSection, setManageSection] = useState<InventorySection | undefined>(undefined);
+  // §174: which editor view (plan / 3D / elevation) the Catalogue was opened
+  // from, so "Back to … kitchen" returns to it. Cleared when a design opens.
+  const [editorReturnView, setEditorReturnView] = useState<EditorView | undefined>(undefined);
   const currentLayout = useLayoutStore((s) => s.currentLayout);
   const currentProjectName = useLayoutStore((s) => s.currentProject?.clientName);
   const loadProject = useLayoutStore((s) => s.loadProject);
@@ -194,12 +197,14 @@ function App() {
   }
 
   function handleOpenCanvas(projectId: string) {
+    setEditorReturnView(undefined);
     setView('canvas');
     loadProject(projectId);
   }
 
-  function handleManageInventory(section?: InventorySection) {
+  function handleManageInventory(section?: InventorySection, fromEditorView?: EditorView) {
     setPreviousView(view);
+    if (view === 'canvas') setEditorReturnView(fromEditorView);
     setManageSection(section);
     setView('catalogue');
   }
@@ -359,14 +364,23 @@ function App() {
     content = (
       <DesignEditor
         onBack={() => setView('customers')}
-        onPresent={() => setView('present')}
+        onPresent={() => {
+          setEditorReturnView(undefined);
+          setView('present');
+        }}
         onOpenCutList={(quoteId) => {
+          // Only the Catalogue's Back returns to the view it left from.
+          setEditorReturnView(undefined);
           setCutListQuoteId(quoteId);
           setCutListReturn('canvas');
           setView('cutlist');
         }}
-        onOpenDesigner={(cabinetId) => openDesigner({ kind: 'cabinet', cabinetId }, 'canvas')}
-        onManageCatalogue={(section) => handleManageInventory(section)}
+        onOpenDesigner={(cabinetId) => {
+          setEditorReturnView(undefined);
+          openDesigner({ kind: 'cabinet', cabinetId }, 'canvas');
+        }}
+        onManageCatalogue={(section, from) => handleManageInventory(section, from)}
+        initialView={editorReturnView}
       />
     );
   }
