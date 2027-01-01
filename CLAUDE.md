@@ -250,6 +250,9 @@ Obligations, not suggestions:
 - `docs/SUPABASE_SETUP.md`, `docs/SETUP_NEW_MACHINE.md`: environment.
 - `docs/PROJECT_INSTRUCTIONS.md`: instructions for the separate Claude
   Project; versioned here.
+- `docs/PROJECT_CONTEXT_AGENT_READINESS.md`: the Project's context for
+  planning what comes before automated kitchen generation (1 Jan 2027);
+  refresh it when the agent or production state changes.
 
 ## House style
 
