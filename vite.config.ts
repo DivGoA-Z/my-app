@@ -4,6 +4,7 @@ import path from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { handleHelp } from './worker/helpHandler.ts'
 import { handleRender } from './worker/renderHandler.ts'
+import { handleKnownProblemRewrite } from './worker/knownProblemHandler.ts'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -72,6 +73,28 @@ function helpDevRelay(): Plugin {
         const response = await handleRender(request, {
           GEMINI_API_KEY: geminiKey,
           GEMINI_IMAGE_MODEL: process.env.GEMINI_IMAGE_MODEL || fileEnv.GEMINI_IMAGE_MODEL,
+          SUPABASE_URL: fileEnv.VITE_SUPABASE_URL,
+          SUPABASE_ANON_KEY: fileEnv.VITE_SUPABASE_ANON_KEY,
+        })
+        res.statusCode = response.status
+        response.headers.forEach((v: string, k: string) => res.setHeader(k, v))
+        res.end(Buffer.from(await response.arrayBuffer()))
+      })
+      // The Known problems rewrite (§173), the same way: real Gemini, the
+      // real sign-in and the real super-admin and 50-a-day checks. (Missing
+      // until 2 Jan 2027, so on this machine it answered 404.)
+      server.middlewares.use('/api/known-problems/rewrite', async (req, res) => {
+        const chunks: Buffer[] = []
+        for await (const c of req) chunks.push(c as Buffer)
+        const fileEnv = loadEnv('development', import.meta.dirname, '')
+        const request = new Request('http://localhost/api/known-problems/rewrite', {
+          method: req.method,
+          headers: { 'content-type': 'application/json', authorization: String(req.headers.authorization ?? '') },
+          body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
+        })
+        const response = await handleKnownProblemRewrite(request, {
+          GEMINI_API_KEY: process.env.GEMINI_API_KEY || fileEnv.GEMINI_API_KEY,
+          GEMINI_CHECK_MODEL: process.env.GEMINI_CHECK_MODEL || fileEnv.GEMINI_CHECK_MODEL,
           SUPABASE_URL: fileEnv.VITE_SUPABASE_URL,
           SUPABASE_ANON_KEY: fileEnv.VITE_SUPABASE_ANON_KEY,
         })
