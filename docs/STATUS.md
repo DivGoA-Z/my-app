@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 2 Jan 2027 (§152–§173 added; earlier sections not
+**Last updated:** 2 Jan 2027 (§152–§174 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -129,7 +129,10 @@ re-checked). Everything is on `main`.
   map, which knows which items each camera sees (owner-only **Item map**
   button in 3D; checked by the owner on Neha Verma's kitchen). Step 3
   built (§173): the owner's **Known problems** page, with AI rewriting
-  each problem once for approval. Step 4 is next.
+  each problem once for approval. Step 4 built (§174): with the switch
+  on, Make image and See prompt describe only what Camera 1 sees, plus a
+  checklist for the inspectors and a "The picture may guess" note. Step
+  5 (the inspectors) is next.
 - **Setup screen** (§167) on a new business's first sign-in: business
   details → main rates (board per sheet) → catalogue → fitting a wall →
   done. Skippable; comes back until finished; existing businesses never

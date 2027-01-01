@@ -9997,3 +9997,105 @@ goes wrong?", "What should it look like?", "Where?", "How serious?" and
   tap problem appearing only with a tap in view, and never in the owner's
   words).
 
+## §174 Self-checking pictures, Step 4: a prompt that mentions only what's in view (2 Jan 2027)
+
+**What:** when Self-checking pictures (and AI pictures) are on for a
+business, Make image and See prompt describe only what Camera 1 sees (spec
+Step 4). With the switch off, nothing changes. The existing brief tests
+pass untouched.
+
+**How:** the design is narrowed before the brief is built
+(`inViewBriefInput`, `lib/pictureCheck/inView.ts`), so the brief's own
+counts, wall-by-wall text, lights and finish photos all follow.
+- **What's kept:** items the item map finds clearly or partly visible. A
+  cabinet also stays when only its worktop is seen.
+- **Fully dropped:** anything out of view. The spec's reason: naming a
+  thing invites it.
+
+The brief, which had no camera filtering at all, gained three things,
+used only when `input.inView` is set:
+- **Absences and counts come from the whole design.** "Not in this room"
+  never lists something that is in the room but outside the picture. A
+  count of 0 is left out for a kind the room does have, so it never reads
+  "windows: 0" when the window is just out of view. True absences stay:
+  "doors: 0" for a room with no door.
+- **Light from outside the picture, with its source never named:** "Soft
+  daylight enters from the left, from outside the picture." or "… from
+  behind the camera". Lamps that are on are described by their colour only:
+  "Warm light also falls from above the picture." The direction
+  (`sideOf`) is worked out from the camera's position, heading, pitch and
+  vertical field of view.
+- **Sizes by comparison,** for clearly visible items only:
+  - "The window is about as wide as the 2 base units below it." (the units
+    whose centres lie within the window's span);
+  - "The chimney is the same width as the hob below it." (within ±10%;
+    otherwise narrower or wider).
+
+**No customer data:** a design is sometimes named after its customer, and
+the brief and the picture file names carried that name. An in-view brief
+calls every design "Kitchen". A test names a design "Neha Verma kitchen"
+and finds neither name anywhere in the brief or checklist.
+
+**The checklist** (`buildChecklist`, `checklist.ts`) is built by plain code
+from the in-view brief and the item map, for Steps 5 and 6. Its ids are
+item-map tags, so a fault points at its pixels. It holds:
+- **Counts per kind:** at least the clearly visible ones, at most those
+  plus the partly visible. The tap counts with the sink, since it's part of
+  the sink model. An island counts as one.
+- **Up to 20 looks lines:** must-fix first, then by share of the picture.
+  Special fronts get their own line ("Wall cabinets with black tint glass
+  doors: …"), because Step 0 found a glass door drawn as open shelves.
+  Handles are Minor.
+- **Runs:** each wall's lower and upper units, left to right.
+- **Anchors:** the clearly visible hob, sink, fridge, chimney, tall unit,
+  window and door, with the map's boxes.
+- **Pairs:** a chimney over a hob.
+- **The light plan:** lights in view that are on, daylight through windows
+  in view, and the off-camera lines, plus which side the daylight comes
+  from.
+- **The Known problems in view:** via `problemsForPrompt`; Lighting and
+  Whole picture are always in view.
+- **Allowed extras:** the styled props, or none.
+
+**Known problems in the prompt:** their "For making the picture" texts go
+right after the brief, under "General quality notes. If any disagrees with
+the design above, follow the design." (`renderParts`' new
+`qualityNotes`). They are fetched with `known_problems_in_use()`, and an
+error means none.
+
+**The grey note:** "The picture may guess: how your hob looks, the
+laminate photo for 'Walnut'."
+- It sits beside Make image, only with the switch on and only when it
+  applies. It lists visible appliances with no "Looks like", and visible
+  finishes with neither a photo nor a colour.
+- Each item links to its Catalogue section.
+- It's worked out 0.8 s after the design stops changing, from the item map
+  alone (`itemMapFromCamera`). It doesn't unhide walls, so a hidden wall's
+  own finish isn't listed.
+
+**Kept as they were** (the spec): `BUILT_IN_PROMPT` and the saved prompts'
+wording. That includes the built-in prompt's two window sentences, which
+Step 0 found can make a window up in a room without one. Prompt wording
+is to be discussed later (the owner, 1 Jan 2027). The other cameras'
+colour views are still attached as context.
+
+**Corrected along the way:** "Fixtures off" (and "True colour") is a
+viewing mode of the 3D toolbar that keeps a walkthrough fast. It isn't the
+design, so the brief is right to describe the designed lights as on. Step
+0's script read it as "lights off", so its relight text said so for Neha
+Verma's kitchen. The spike's figures are unaffected.
+
+**Tested:**
+- **Unit tests:**
+  - a window behind the camera is in neither the prompt nor the checklist
+    (nor is the unit behind the camera);
+  - an out-of-view window gives a daylight direction but no window;
+  - nothing out of view is "not in this room", and its count isn't 0;
+  - a chimney cut by the edge gives a range of 0–1 and isn't an anchor;
+  - the size hints;
+  - Known problems: only those in view, placed after the design facts
+    under the heading;
+  - the guesses note;
+  - no customer name.
+- **Not seen in a browser.**
+

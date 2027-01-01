@@ -565,7 +565,7 @@ export function DesignEditor({
               session that never opens 3D pays nothing. */}
           {!isLoading && visited3d && (
             <div className={cn('flex-1 overflow-y-auto p-4 md:p-6', view !== '3d' && 'hidden')}>
-              <Room3DCanvas widthMm={roomWidthMm} depthMm={roomDepthMm} active={view === '3d'} />
+              <Room3DCanvas widthMm={roomWidthMm} depthMm={roomDepthMm} active={view === '3d'} onManageCatalogue={onManageCatalogue} />
             </div>
           )}
         </main>

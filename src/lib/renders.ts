@@ -14,6 +14,9 @@
 import { supabase } from './Supabaseclient';
 import { renderBriefFileStem, withoutRefs, type RenderBrief } from './renderBrief';
 
+// §174: said before the Known problems' notes in a prompt.
+export const QUALITY_NOTES_HEADING = 'General quality notes. If any disagrees with the design above, follow the design.';
+
 export type RenderPart = { text: string } | { image: { mimeType: string; data: string } };
 
 // §139: said when a finish photo couldn't be fetched for Make image (the
@@ -78,18 +81,23 @@ export interface ReferencePhotoInput {
   data: string;
 }
 
-// In order: the opening words, the brief, each camera picture under its
-// file name, each reference photo, the closing words. Empty texts are left
-// out (a prompt may have no closing).
+// In order: the opening words, the brief, the Known problems' notes (§174,
+// self-checking pictures only), each camera picture under its file name,
+// each reference photo, the closing words. Empty texts are left out (a
+// prompt may have no closing).
 export function renderParts(
   brief: RenderBrief,
   images: RenderImageInput[],
   prompt: ImagePrompt = BUILT_IN_PROMPT,
-  references: ReferencePhotoInput[] = []
+  references: ReferencePhotoInput[] = [],
+  qualityNotes: string[] = []
 ): RenderPart[] {
   const parts: RenderPart[] = [];
   if (prompt.intro.trim()) parts.push({ text: prompt.intro.trim() });
   if (prompt.includeBrief) parts.push({ text: JSON.stringify(withoutRefs(brief)) });
+  // After the design facts, under a heading that says the design wins
+  // (spec Step 3): a note can say how things look, never change an item.
+  if (qualityNotes.length) parts.push({ text: [QUALITY_NOTES_HEADING, ...qualityNotes.map((n) => `- ${n}`)].join('\n') });
   for (const img of images) parts.push({ text: `File "${img.file}":` }, { image: { mimeType: img.mimeType, data: img.data } });
   references.forEach((ref, i) =>
     parts.push({ text: `Reference photo ${i + 1} (a real kitchen, for look and finish only):` }, { image: { mimeType: ref.mimeType, data: ref.data } })

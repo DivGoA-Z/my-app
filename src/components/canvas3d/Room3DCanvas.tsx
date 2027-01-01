@@ -61,7 +61,7 @@ import { cn } from '@/lib/utils';
 import { Camera as CameraIcon, ChevronDown, Download, Eye, FileText, Grid2x2, Images, Save, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePhysicalCabinets } from '../../hooks/usePhysicalCabinets';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -100,13 +100,18 @@ import { lightingEnvironmentFor, clampExposure, DEFAULT_EXPOSURE, FIXTURE_LUMEN_
 import { capturePanorama, DEFAULT_CAPTURE_ORIENTATION } from '../../lib/panoramaCapture';
 import type { CapturePanoramaOptions } from '../../lib/panoramaCapture';
 import { PanoramaViewerModal } from '../panorama/PanoramaViewerModal';
-import { buildRenderBrief, renderBriefFileStem, viewFromWorldCamera, withoutRefs, SWATCH_PX, type BriefStyling } from '../../lib/renderBrief';
+import { buildRenderBrief, renderBriefFileStem, viewFromWorldCamera, withoutRefs, SWATCH_PX, type BriefStyling, type RenderBriefInput } from '../../lib/renderBrief';
 import type { ReferenceImage } from '../../lib/renderBrief';
 import { elevationSheetSvg } from '../../lib/elevationSheet';
 import { svgToPng } from '../../lib/svgToPng';
 import { HIDE_IN_SNAPSHOT, HIDE_IN_STRUCTURE, GUIDE_IMAGE_SIZE, cameraPose, renderColour, renderStructure } from '../../lib/viewSnapshot';
 import type { CameraPose, StructureOptions } from '../../lib/viewSnapshot';
-import { ITEM_MAP_ONLY, ITEM_MAP_TAG, itemTag, parseItemTag } from '../../lib/pictureCheck/itemMap';
+import { decodeItemMap, ITEM_MAP_ONLY, ITEM_MAP_TAG, itemTag, parseItemTag, summariseItemMap, type ItemMapSummary } from '../../lib/pictureCheck/itemMap';
+import { freestandingIds, IN_VIEW_DESIGN_NAME, inViewBriefInput, pictureGuesses, type PictureGuess } from '../../lib/pictureCheck/inView';
+import { buildChecklist, qualityNotes, type Checklist } from '../../lib/pictureCheck/checklist';
+import { fetchKnownProblemsInUse } from '../../lib/pictureCheck/knownProblems';
+import { fetchMyAiServices } from '../../lib/usageAdmin';
+import type { InventorySection } from '../inventory/InventoryManager';
 import { ItemMapDialog, type ItemMapCapture } from './ItemMapDialog';
 import { renderItemMap, type RawItemMap } from '../../lib/pictureCheck/itemMapRender';
 import { downloadBlob } from '../../lib/downloadBlob';
@@ -147,6 +152,8 @@ import { overhangByWorldSide } from '../../lib/countertop';
 export interface Room3DCanvasProps {
   widthMm: number;
   depthMm: number;
+  // §174: where "The picture may guess: …" links go (the Catalogue).
+  onManageCatalogue?: (section: InventorySection) => void;
   // The 3D wall view: one wall and the units against it, seen straight
   // on (§84, §92). Hides the walkthrough and capture controls. (This
   // comment described §82's camera across the room with the near wall
@@ -216,7 +223,7 @@ const SELECTION_OUTLINE_SCALE = 1.012;
 const HOTSPOT_COLOR = '#2dd4bf'; // teal-400 — matches CameraMarker's teal family
 const HOTSPOT_ACTIVE_COLOR = '#facc15'; // amber-400 — deliberately distinct so "you are here" stands out
 
-export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = false, topView = false, active = true }: Room3DCanvasProps) {
+export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = false, topView = false, active = true, onManageCatalogue }: Room3DCanvasProps) {
   // Either fixed-camera drawing view: no walkthrough controls, no
   // camera markers, fills the editor's height.
   const drawingView = !!wallView || topView;
@@ -454,6 +461,16 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
   const [promptPreview, setPromptPreview] = useState<{ name: string; text: string } | null>(null);
   // §171: the software owner's developer view of the item map.
   const [itemMapCapture, setItemMapCapture] = useState<ItemMapCapture | null>(null);
+  // §174: Self-checking pictures on for this business (null = not read
+  // yet, or unreadable: then everything works as before).
+  const [selfCheck, setSelfCheck] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchMyAiServices().then((s) => live && setSelfCheck(s?.self_check === true && s.images));
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     if (!isSuperAdmin) return;
     let live = true;
@@ -488,9 +505,14 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
     if (!currentLayout || !briefInput || !fns || cameras.length === 0) return null;
     const main = cameras[0];
     const others = cameras.filter((c) => c.id !== main.id);
-    const stem = renderBriefFileStem(currentLayout.name);
+    // §174: with Self-checking pictures on, the brief only mentions what
+    // Camera 1 sees (from its item map), and the design is called
+    // "Kitchen", in the brief and the file names: a design is sometimes
+    // named after its customer.
+    const inViewMode = selfCheck === true;
+    const stem = renderBriefFileStem(inViewMode ? IN_VIEW_DESIGN_NAME : currentLayout.name);
     const { widthPx, heightPx } = GUIDE_IMAGE_SIZE;
-    const shot = fns.fromCamera(main, { widthPx, heightPx });
+    const shot = fns.fromCamera(main, { widthPx, heightPx }, { itemMap: inViewMode });
     const ctx = others.map((c) => ({ node: c, img: fns.fromCamera(c, { widthPx, heightPx }) }));
     const lineRef: ReferenceImage = { kind: 'line-render', file: `${stem}-guide.png`, widthPx, heightPx };
     const colourRef: ReferenceImage | null = colourPreview ? { kind: 'colour-render', file: `${stem}-colour.jpg`, widthPx, heightPx } : null;
@@ -502,7 +524,7 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
         cameraLabel: node.label,
     }));
     const refs: ReferenceImage[] = [lineRef, ...(colourRef ? [colourRef] : []), ...ctxRefs];
-    const brief = buildRenderBrief({
+    const baseInput: RenderBriefInput = {
       ...briefInput,
       view: viewFromWorldCamera({
         mode: 'walkthrough',
@@ -522,7 +544,22 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
       // §139: the camera pictures and room for a prompt's reference
       // photos come first; finish photos get the rest.
       maxSwatches: MAX_REQUEST_IMAGES - MAX_REFERENCE_PHOTOS - refs.length,
-    });
+    };
+    const summary = inViewMode && shot.itemMap ? summaryOf(shot.itemMap) : null;
+    const brief = buildRenderBrief(summary ? inViewBriefInput(baseInput, summary) : baseInput);
+    // §174: the checklist (for the inspectors, Step 5), and the Known
+    // problems in view, whose "For making the picture" texts go in the
+    // prompt.
+    const checklist: Checklist | null = summary
+      ? buildChecklist({
+          brief,
+          summary,
+          applianceTypes: Object.fromEntries(appliances.map((a) => [a.id, a.applianceType])),
+          freestandingCabinetIds: freestandingIds(cabinets, widthMm, depthMm),
+          problems: await fetchKnownProblemsInUse(),
+          styling: briefStyling,
+        })
+      : null;
     // §139: the finish photos the brief lists, fetched and shrunk.
     const swatches = brief.referenceImages.filter((r) => r.kind === 'finish-swatch' && r.sourceUrl);
     const images: RenderImageInput[] = [
@@ -547,10 +584,97 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
         missingSwatches.push(sw.finishName ?? sw.file);
       }
     }
-    return { main, brief, images, missingSwatches, aspect: nearestAspect(widthPx, heightPx) };
+    return { main, brief, images, missingSwatches, checklist, notes: checklist ? qualityNotes(checklist) : [], aspect: nearestAspect(widthPx, heightPx) };
   }
 
   // "See prompt" (§137): exactly what Make image would send, as text.
+  // §172: every item in the design, as item-map tags, so the map can say
+  // which are out of view; and each in plain words.
+  const openWalls = (currentLayout?.walls ?? []).filter((w) => !w.open);
+  const designItemTags = (): string[] => [
+    ...cabinets.map((c) => itemTag('cabinet', c.id)),
+    ...cabinets.filter((c) => carriesCountertop(c)).map((c) => itemTag('countertop', c.id)),
+    ...appliances.map((a) => itemTag('appliance', a.id)),
+    ...obstacles.map((o) => itemTag('obstacle', o.id)),
+    ...openWalls.flatMap((w) => wallOpenings(w).map((o) => itemTag('opening', o.id))),
+    ...(currentLayout?.fixtures ?? []).map((f) => itemTag('fixture', f.id)),
+    ...(currentLayout?.surfacePatches ?? []).map((p) => itemTag('patch', p.id)),
+    ...openWalls.map((w) => itemTag('wall', w.orientation)),
+    itemTag('floor', 'floor'),
+    itemTag('ceiling', 'ceiling'),
+  ];
+  // The item map → what it says about every item in the design.
+  const summaryOf = (map: RawItemMap): ItemMapSummary =>
+    summariseItemMap(decodeItemMap(map.rgba, map.tags.length), map.widthPx, map.heightPx, [...map.tags, ...designItemTags().filter((t) => !map.tags.includes(t))]);
+  const describeItemTag = (tag: string): string => {
+    const { kind, id } = parseItemTag(tag);
+    const cab = kind === 'cabinet' || kind === 'countertop' ? cabinets.find((c) => c.id === id) : undefined;
+    switch (kind) {
+      case 'cabinet':
+        return cab ? `Cabinet · ${cab.moduleType} · ${cab.widthMm} mm` : 'Cabinet';
+      case 'countertop':
+        return cab ? `Worktop on ${cab.moduleType} · ${cab.widthMm} mm` : 'Worktop';
+      case 'appliance': {
+        const a = appliances.find((x) => x.id === id);
+        return a ? `Appliance · ${a.applianceType} · ${a.widthMm} mm` : 'Appliance';
+      }
+      case 'obstacle': {
+        const o = obstacles.find((x) => x.id === id);
+        return o ? `Obstacle · ${o.type}` : 'Obstacle';
+      }
+      case 'opening': {
+        const o = openWalls.flatMap((w) => wallOpenings(w)).find((x) => x.id === id);
+        return o ? `${o.kind[0].toUpperCase()}${o.kind.slice(1)} · ${o.wallId} wall · ${o.widthMm} mm` : 'Opening';
+      }
+      case 'fixture':
+        return 'Light fitting';
+      case 'patch':
+        return 'Patch of another finish';
+      case 'wall':
+        return `Wall · ${id}`;
+      default:
+        return `${kind[0].toUpperCase()}${kind.slice(1)}`;
+    }
+  };
+
+  // §174: "The picture may guess: …", what Camera 1's picture will have to
+  // guess. Worked out a moment after the design stops changing, from the
+  // item map alone (no walls are unhidden for it, so a hidden wall's own
+  // finish isn't listed).
+  const [guesses, setGuesses] = useState<PictureGuess[]>([]);
+  const guessFinishes = useLayoutStore((state) => state.finishes);
+  const computeGuesses = useEffectEvent(() => {
+    const fns = viewFnsRef.current;
+    if (!fns || !briefInput || cameras.length === 0) return;
+    try {
+      const { itemMap, pose } = fns.itemMapFromCamera(cameras[0], GUIDE_IMAGE_SIZE);
+      const view = viewFromWorldCamera({
+        mode: 'walkthrough',
+        cameraLabel: cameras[0].label,
+        position: pose.position,
+        direction: pose.direction,
+        verticalFovDeg: pose.verticalFovDeg,
+        imageWidthPx: GUIDE_IMAGE_SIZE.widthPx,
+        imageHeightPx: GUIDE_IMAGE_SIZE.heightPx,
+      });
+      const brief = buildRenderBrief(
+        inViewBriefInput(
+          { ...briefInput, view, referenceImages: [], refs: false, assetOrigin: window.location.origin, generatedAt: new Date().toISOString(), styling: briefStyling },
+          summaryOf(itemMap)
+        )
+      );
+      setGuesses(pictureGuesses(brief));
+    } catch {
+      // Only a hint: never in the way.
+      setGuesses([]);
+    }
+  });
+  useEffect(() => {
+    if (!selfCheck || !active || cameras.length === 0) return;
+    const t = setTimeout(computeGuesses, 800);
+    return () => clearTimeout(t);
+  }, [selfCheck, active, currentLayout, storedCabinets, appliances, obstacles, guessFinishes, applianceCatalog, cameras]);
+
   // §171 (spec Step 2): Camera 1's item map beside its colour preview, at
   // Make image's size, for checking by eye that the two line up.
   async function handleItemMap() {
@@ -561,50 +685,8 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
       const main = cameras[0];
       const shot = fns.fromCamera(main, GUIDE_IMAGE_SIZE, { itemMap: true });
       if (!shot.itemMap) return;
-      const walls = (currentLayout.walls ?? []).filter((w) => !w.open);
-      const allTags = [
-        ...cabinets.map((c) => itemTag('cabinet', c.id)),
-        ...cabinets.filter((c) => carriesCountertop(c)).map((c) => itemTag('countertop', c.id)),
-        ...appliances.map((a) => itemTag('appliance', a.id)),
-        ...obstacles.map((o) => itemTag('obstacle', o.id)),
-        ...walls.flatMap((w) => wallOpenings(w).map((o) => itemTag('opening', o.id))),
-        ...(currentLayout.fixtures ?? []).map((f) => itemTag('fixture', f.id)),
-        ...(currentLayout.surfacePatches ?? []).map((p) => itemTag('patch', p.id)),
-        ...walls.map((w) => itemTag('wall', w.orientation)),
-        itemTag('floor', 'floor'),
-        itemTag('ceiling', 'ceiling'),
-      ];
-      const describe = (tag: string): string => {
-        const { kind, id } = parseItemTag(tag);
-        const cab = kind === 'cabinet' || kind === 'countertop' ? cabinets.find((c) => c.id === id) : undefined;
-        switch (kind) {
-          case 'cabinet':
-            return cab ? `Cabinet · ${cab.moduleType} · ${cab.widthMm} mm` : 'Cabinet';
-          case 'countertop':
-            return cab ? `Worktop on ${cab.moduleType} · ${cab.widthMm} mm` : 'Worktop';
-          case 'appliance': {
-            const a = appliances.find((x) => x.id === id);
-            return a ? `Appliance · ${a.applianceType} · ${a.widthMm} mm` : 'Appliance';
-          }
-          case 'obstacle': {
-            const o = obstacles.find((x) => x.id === id);
-            return o ? `Obstacle · ${o.type}` : 'Obstacle';
-          }
-          case 'opening': {
-            const o = walls.flatMap((w) => wallOpenings(w)).find((x) => x.id === id);
-            return o ? `${o.kind[0].toUpperCase()}${o.kind.slice(1)} · ${o.wallId} wall · ${o.widthMm} mm` : 'Opening';
-          }
-          case 'fixture':
-            return 'Light fitting';
-          case 'patch':
-            return 'Patch of another finish';
-          case 'wall':
-            return `Wall · ${id}`;
-          default:
-            return `${kind[0].toUpperCase()}${kind.slice(1)}`;
-        }
-      };
-      setItemMapCapture({ cameraLabel: main.label, colour: shot.colour, map: shot.itemMap, allTags, describe });
+      const allTags = designItemTags();
+      setItemMapCapture({ cameraLabel: main.label, colour: shot.colour, map: shot.itemMap, allTags, describe: describeItemTag });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Couldn’t draw the item map.');
     }
@@ -616,7 +698,7 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
       const inputs = await renderInputs(prompt.sendColourPreview);
       if (!inputs) return;
       const refs = 'referenceImages' in prompt ? (prompt as SavedPrompt).referenceImages.map(() => ({ mimeType: 'image/jpeg' as const, data: '' })) : [];
-      const text = promptAsText(renderParts(inputs.brief, inputs.images, prompt, refs));
+      const text = promptAsText(renderParts(inputs.brief, inputs.images, prompt, refs, inputs.notes));
       const missing = inputs.missingSwatches.length ? `${missingSwatchesMessage(inputs.missingSwatches)}\n\n` : '';
       setPromptPreview({ name: prompt.name, text: missing + text });
     } catch (err) {
@@ -644,7 +726,7 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
       if (!inputs) throw new Error('The 3D view isn’t ready yet. Try again in a moment.');
       if (inputs.missingSwatches.length) toast.warning(missingSwatchesMessage(inputs.missingSwatches), { duration: 15000 });
       const references = await referencePhotoParts(prompt);
-      const made = await makeRender(renderParts(inputs.brief, inputs.images, prompt, references), inputs.aspect);
+      const made = await makeRender(renderParts(inputs.brief, inputs.images, prompt, references, inputs.notes), inputs.aspect);
       const render = await saveRender({
         businessId,
         layoutId: currentLayout.id,
@@ -878,6 +960,25 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
         >
           <Sparkles /> {renderJob?.state === 'working' ? 'Making image…' : 'Make image'}
         </Button>
+        {/* §174: what Camera 1's picture will have to guess; never blocks. */}
+        {selfCheck && guesses.length > 0 && (
+          <p className="basis-full text-[12px] text-muted-foreground">
+            The picture may guess:{' '}
+            {guesses.map((g, i) => (
+              <Fragment key={g.words}>
+                {i > 0 && ', '}
+                {onManageCatalogue ? (
+                  <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => onManageCatalogue(g.section)}>
+                    {g.words}
+                  </button>
+                ) : (
+                  g.words
+                )}
+              </Fragment>
+            ))}
+            .
+          </p>
+        )}
         <Button variant="outline" size="touch" onClick={() => setRenderOpen(true)} disabled={!currentLayout}>
           <Images /> Images
         </Button>
@@ -1491,6 +1592,19 @@ interface ViewFns {
   // §128: what a camera node sees, without moving the live view: the
   // same pose the walkthrough would give it, rendered off-screen.
   fromCamera: (node: CameraNode, opts: StructureOptions, extra?: { itemMap?: boolean }) => { line: string; colour: string; pose: CameraPose; itemMap?: RawItemMap };
+  // §174: only the item map and the pose, for the "may guess" note.
+  itemMapFromCamera: (node: CameraNode, opts: StructureOptions) => { itemMap: RawItemMap; pose: CameraPose };
+}
+
+// A camera node's off-screen camera: the same pose the walkthrough gives it.
+function cameraFor(node: CameraNode, opts: StructureOptions): THREE.PerspectiveCamera {
+  const cam = new THREE.PerspectiveCamera(node.fovDeg ?? DEFAULT_FIRST_PERSON_FOV_DEG, opts.widthPx / opts.heightPx, 0.05, 100);
+  const [x, z] = groundPosition(node.x, node.y);
+  cam.position.set(x, mmToWorld(node.heightMm || DEFAULT_CAMERA_HEIGHT_MM), z);
+  // Same 'YXZ' heading-then-tilt as AnimatedFirstPersonCamera.
+  cam.quaternion.setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(node.pitchDeg ?? 0), clockwiseDegToThreeY(node.viewAngleDeg), 0, 'YXZ'));
+  cam.updateMatrixWorld(true);
+  return cam;
 }
 
 function ViewSnapshotBridge({ viewFnsRef }: { viewFnsRef: { current: ViewFns | null } }) {
@@ -1515,16 +1629,16 @@ function ViewSnapshotBridge({ viewFnsRef }: { viewFnsRef: { current: ViewFns | n
         const { gl, scene, camera } = get();
         return renderColour(gl, scene, camera, opts);
       },
+      itemMapFromCamera: (node, opts) => {
+        const { gl, scene, invalidate } = get();
+        const cam = cameraFor(node, opts);
+        const itemMap = renderItemMap(gl, scene, cam, opts.widthPx, opts.heightPx);
+        invalidate();
+        return { itemMap, pose: { ...cameraPose(gl, cam), widthPx: opts.widthPx, heightPx: opts.heightPx } };
+      },
       fromCamera: (node, opts, extra) => {
         const { gl, scene, invalidate } = get();
-        const cam = new THREE.PerspectiveCamera(node.fovDeg ?? DEFAULT_FIRST_PERSON_FOV_DEG, opts.widthPx / opts.heightPx, 0.05, 100);
-        const [x, z] = groundPosition(node.x, node.y);
-        cam.position.set(x, mmToWorld(node.heightMm || DEFAULT_CAMERA_HEIGHT_MM), z);
-        // Same 'YXZ' heading-then-tilt as AnimatedFirstPersonCamera.
-        cam.quaternion.setFromEuler(
-          new THREE.Euler(THREE.MathUtils.degToRad(node.pitchDeg ?? 0), clockwiseDegToThreeY(node.viewAngleDeg), 0, 'YXZ')
-        );
-        cam.updateMatrixWorld(true);
+        const cam = cameraFor(node, opts);
         const line = renderStructure(gl, scene, cam, opts);
         const colour = renderColour(gl, scene, cam, opts);
         // §171: the item map, same camera, size and moment.

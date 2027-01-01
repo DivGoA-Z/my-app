@@ -44,7 +44,7 @@ import type { ApplianceCatalogItem } from '../types/Catalog';
 import type { FixtureCatalogItem } from '../types/fixture';
 import type { FixtureKind, FixtureMount, ThrowDirection } from '../types/fixture';
 import { FIXTURE_KIND_LABELS, LIGHTING_MODE_LABELS, LINEAR_FIXTURE_KINDS } from '../types/fixture';
-import { DOOR_STATE_LABELS, DOOR_SWING_LABELS, OPENING_KIND_LABELS, DAYLIGHT_MODE_LABELS } from '../types/opening';
+import { DOOR_STATE_LABELS, DOOR_SWING_LABELS, OPENING_KIND_LABELS, DAYLIGHT_MODE_LABELS, type WallOpening } from '../types/opening';
 import type { HardwareRates } from '../types/rates';
 import { currentFootprintRect } from './footprint';
 import type { FootprintRect } from './footprint';
@@ -152,6 +152,10 @@ export interface FrontPanelDescription {
 
 export interface CabinetEntry {
   ref: string;
+  // §174: the item's own id, only in an in-view brief (self-checking
+  // pictures), so the checklist can point at the item map. Never sent:
+  // withoutRefs strips it with the refs.
+  itemId?: string;
   type: string;
   sizeMm: { width: number; depth: number; height: number };
   box: BoxMm;
@@ -168,6 +172,10 @@ export interface CabinetEntry {
 
 export interface ApplianceEntry {
   ref: string;
+  // §174: the item's own id, only in an in-view brief (self-checking
+  // pictures), so the checklist can point at the item map. Never sent:
+  // withoutRefs strips it with the refs.
+  itemId?: string;
   type: string;
   model?: string;
   sizeMm: { width: number; depth: number; height: number };
@@ -182,6 +190,10 @@ export interface ApplianceEntry {
 
 export interface ObstacleEntry {
   ref: string;
+  // §174: the item's own id, only in an in-view brief (self-checking
+  // pictures), so the checklist can point at the item map. Never sent:
+  // withoutRefs strips it with the refs.
+  itemId?: string;
   type: string;
   sizeMm: { width: number; depth: number; height: number };
   box: BoxMm;
@@ -191,6 +203,10 @@ export interface ObstacleEntry {
 
 export interface OpeningEntry {
   ref: string;
+  // §174: the item's own id, only in an in-view brief (self-checking
+  // pictures), so the checklist can point at the item map. Never sent:
+  // withoutRefs strips it with the refs.
+  itemId?: string;
   kind: string;
   wall: WallOrientation;
   fromLeftMm: number;
@@ -216,6 +232,10 @@ export interface OpeningEntry {
 
 export interface LightEntry {
   ref: string;
+  // §174: the item's own id, only in an in-view brief (self-checking
+  // pictures), so the checklist can point at the item map. Never sent:
+  // withoutRefs strips it with the refs.
+  itemId?: string;
   kind: string;
   product: string;
   colourTempK: number;
@@ -306,6 +326,8 @@ export interface RenderBrief {
   view: RenderBriefView | null;
   inventory: Record<string, number>;
   notInThisRoom: string[];
+  // §174: an in-view brief's extra lines (see InViewNotes).
+  inView?: { offCameraLight: string[]; sizeHints: string[] };
   // imagePrompt: every item, in order, with sizes and refs — for a
   // chat-style model that reads it alongside the JSON and the sheet.
   // imagePromptCondensed: ≤ CONDENSED_MAX_WORDS of visual description,
@@ -399,6 +421,23 @@ export interface RenderBriefInput {
   // Fewer than MAX_FINISH_SWATCHES when the request's picture limit needs
   // the room (the caller knows how many camera pictures it sends).
   maxSwatches?: number;
+  // §174, self-checking pictures: this input has been narrowed to what the
+  // camera sees (lib/pictureCheck/inView.ts). Set only then; a brief built
+  // without it is exactly as before.
+  inView?: InViewNotes;
+}
+
+export interface InViewNotes {
+  // The whole design, so "Not in this room" and the counts never name
+  // something that IS in the room but outside the picture: naming a thing
+  // invites it.
+  wholeDesign: Pick<RenderBriefInput, 'layout' | 'cabinets' | 'appliances' | 'obstacles' | 'fixtureCatalog'>;
+  // Light from a window or lamp outside the picture, without naming it:
+  // "Soft daylight enters from the left, from outside the picture."
+  offCameraLight: string[];
+  // Sizes said by comparison with something else in view: "The chimney is
+  // the same width as the hob below it."
+  sizeHints: string[];
 }
 
 export const MAX_FINISH_SWATCHES = 6;
@@ -719,6 +758,7 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
     const handleOnFronts = breakdown.panels.some((p) => p.handle);
     return {
       ref: `C${i + 1}`,
+      ...(input.inView ? { itemId: c.id } : {}),
       // §152: a base-type unit hung on the wall is described as hung.
       type: hasCountertop(c.moduleType) && !carriesCountertop(c) ? `${MODULE_LABELS[c.moduleType]} hung as a wall unit` : MODULE_LABELS[c.moduleType],
       sizeMm: { width: r(c.widthMm), depth: r(c.depthMm), height: r(c.heightMm) },
@@ -769,6 +809,7 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
     const cutout = resolveSinkCutout(a, input.applianceCatalog);
     return {
       ref: `A${i + 1}`,
+      ...(input.inView ? { itemId: a.id } : {}),
       type: APPLIANCE_TYPE_LABELS[a.applianceType],
       model: row?.label,
       sizeMm: { width: r(a.widthMm), depth: r(a.depthMm), height: r(a.heightMm) },
@@ -801,6 +842,7 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
     const height = o.floorToCeiling ? ceilingMm : o.heightMm;
     return {
       ref: `P${i + 1}`,
+      ...(input.inView ? { itemId: o.id } : {}),
       type: OBSTACLE_TYPE_LABELS[o.type],
       sizeMm: { width: r(rect.widthMm), depth: r(rect.depthMm), height: r(height) },
       box: boxOf(rect, bottom, height),
@@ -825,6 +867,7 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
     const seeThrough = !isDoor || op.doorState !== 'closed';
     return {
       ref: `O${i + 1}`,
+      ...(input.inView ? { itemId: op.id } : {}),
       kind: OPENING_KIND_LABELS[op.kind],
       wall: op.wallId,
       fromLeftMm: fromLeft,
@@ -940,6 +983,7 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
     const throwDir = p.fixture.throwDirection ?? (p.dirZ < -0.5 ? 'down' : p.dirZ > 0.5 ? 'up' : 'wash');
     return {
       ref: `L${i + 1}`,
+      ...(input.inView ? { itemId: p.fixture.id } : {}),
       kind: FIXTURE_KIND_LABELS[p.item.kind],
       product: p.item.label,
       colourTempK: p.item.colorTempK,
@@ -957,39 +1001,51 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
 
   // ---- Inventory and absences ----
   const count = <T,>(xs: T[], pred: (x: T) => boolean) => xs.filter(pred).length;
-  const inventory: Record<string, number> = {
-    'base cabinets (incl. sink, drawer, corner, trolley units)': count(input.cabinets, (c) => carriesCountertop(c)),
-    'wall-hung upper cabinets': count(input.cabinets, (c) => c.moduleType === 'wall-cabinet'),
-    'tall units (incl. pantry)': count(input.cabinets, (c) => c.moduleType === 'tall-unit' || c.moduleType === 'pantry-unit'),
+  const inventoryOf = (cabs: PlacedCabinetItem[], apps: PlacedApplianceItem[], obs: Obstacle[], ops: WallOpening[], lights: number): Record<string, number> => ({
+    'base cabinets (incl. sink, drawer, corner, trolley units)': count(cabs, (c) => carriesCountertop(c)),
+    'wall-hung upper cabinets': count(cabs, (c) => c.moduleType === 'wall-cabinet'),
+    'tall units (incl. pantry)': count(cabs, (c) => c.moduleType === 'tall-unit' || c.moduleType === 'pantry-unit'),
     // §160: seating counted on its own, not as appliances.
-    appliances: input.appliances.filter((a) => !isFurniture(a.applianceType)).length,
-    'stools and chairs': input.appliances.filter((a) => isFurniture(a.applianceType)).length,
-    'pillars / shafts / pipes / panels': input.obstacles.length,
-    doors: count(allOpenings, (o) => o.kind === 'door'),
-    windows: count(allOpenings, (o) => o.kind === 'window'),
-    'pass-throughs': count(allOpenings, (o) => o.kind === 'pass-through'),
-    'light fixtures': fixtures.length,
-  };
-  const has = (t: PlacedApplianceItem['applianceType']) => input.appliances.some((a) => a.applianceType === t);
+    appliances: apps.filter((a) => !isFurniture(a.applianceType)).length,
+    'stools and chairs': apps.filter((a) => isFurniture(a.applianceType)).length,
+    'pillars / shafts / pipes / panels': obs.length,
+    doors: count(ops, (o) => o.kind === 'door'),
+    windows: count(ops, (o) => o.kind === 'window'),
+    'pass-throughs': count(ops, (o) => o.kind === 'pass-through'),
+    'light fixtures': lights,
+  });
+  const inventory = inventoryOf(input.cabinets, input.appliances, input.obstacles, allOpenings, fixtures.length);
+  // §174: in an in-view brief, the absences come from the WHOLE design
+  // (something outside the picture is not "not in this room"), and a
+  // count of 0 for a kind the room does have is left out, not stated.
+  const whole = input.inView?.wholeDesign;
+  const wholeOpenings = whole ? whole.layout.walls.flatMap((w) => wallOpenings(w)) : allOpenings;
+  const wholeFixtureKinds = whole
+    ? resolveAllFixtures(whole.layout, whole.cabinets, whole.fixtureCatalog).map((p) => FIXTURE_KIND_LABELS[p.item.kind])
+    : fixtures.map((f) => f.kind);
+  const absent = whole ? inventoryOf(whole.cabinets, whole.appliances, whole.obstacles, wholeOpenings, wholeFixtureKinds.length) : inventory;
+  if (whole) for (const k of Object.keys(inventory)) if (!inventory[k] && absent[k]) delete inventory[k];
+  const inRoom = whole ? whole.appliances : input.appliances;
+  const has = (t: PlacedApplianceItem['applianceType']) => inRoom.some((a) => a.applianceType === t);
   const notInThisRoom: string[] = [];
-  if (!inventory.windows) notInThisRoom.push('windows');
-  if (!inventory.doors) notInThisRoom.push('doors (none visible)');
-  if (!inventory['wall-hung upper cabinets']) notInThisRoom.push('upper / wall cabinets');
-  if (!inventory['tall units (incl. pantry)']) notInThisRoom.push('tall units or pantry columns');
+  if (!absent.windows) notInThisRoom.push('windows');
+  if (!absent.doors) notInThisRoom.push('doors (none visible)');
+  if (!absent['wall-hung upper cabinets']) notInThisRoom.push('upper / wall cabinets');
+  if (!absent['tall units (incl. pantry)']) notInThisRoom.push('tall units or pantry columns');
   if (!has('chimney')) notInThisRoom.push('range hood / chimney');
   if (!has('stove')) notInThisRoom.push('hob / cooktop / stove');
   if (!has('sink')) notInThisRoom.push('sink or tap');
   if (!has('fridge')) notInThisRoom.push('refrigerator');
   if (!has('microwave') && !has('oven') && !has('otg')) notInThisRoom.push('oven or microwave');
   if (!has('dishwasher')) notInThisRoom.push('dishwasher');
-  if (!input.cabinets.some((c) => !placementAgainstWall(c, currentFootprintRect(c), roomW, roomD)))
+  if (!(whole?.cabinets ?? input.cabinets).some((c) => !placementAgainstWall(c, currentFootprintRect(c), roomW, roomD)))
     notInThisRoom.push('kitchen island or freestanding units');
-  if (!fixtures.some((f) => f.kind === FIXTURE_KIND_LABELS.pendant)) notInThisRoom.push('pendant lights');
-  if (!fixtures.length) notInThisRoom.push('decorative light fittings');
+  if (!wholeFixtureKinds.some((k) => k === FIXTURE_KIND_LABELS.pendant)) notInThisRoom.push('pendant lights');
+  if (!wholeFixtureKinds.length) notInThisRoom.push('decorative light fittings');
   // No commas inside a phrase: the negative prompt is a comma-separated
   // list, and a phrase with commas in it would split into fragments.
   // §160: only when the design has no stools or chairs of its own.
-  if (!input.appliances.some((a) => isFurniture(a.applianceType))) notInThisRoom.push('dining furniture or stools');
+  if (!inRoom.some((a) => isFurniture(a.applianceType))) notInThisRoom.push('dining furniture or stools');
   notInThisRoom.push('people or pets', 'decor or utensils on the counters');
 
   // ---- Finish photos (§139) ----
@@ -1075,6 +1131,7 @@ export function buildRenderBrief(input: RenderBriefInput): RenderBrief {
     view: input.view,
     inventory,
     notInThisRoom,
+    ...(input.inView ? { inView: { offCameraLight: input.inView.offCameraLight, sizeHints: input.inView.sizeHints } } : {}),
   };
 
   return { ...brief, prompt: buildPrompt(brief, useRefs) };
@@ -1425,11 +1482,16 @@ function buildPrompt(b: Omit<RenderBrief, 'prompt'>, useRefs = true): RenderBrie
   const light: string[] = [];
   if (daylit.length) light.push(daylit.map((o) => `${o.daylight!.mode.toLowerCase()} (${o.daylight!.colourTempK} K) through ${opening(o)}`).join(', '));
   if (on.length) light.push(on.map((f) => `${f.quantity > 1 ? `${f.quantity}× ` : 'a '}${lightTemperatureWords(f.colourTempK)} ${lightNoun(f)} ${f.placement}`).join('; '));
+  // §174: light from outside an in-view picture, without naming its source.
+  const offCamera = b.inView?.offCameraLight ?? [];
   lines.push(
     light.length
-      ? `Lighting: ${light.join('; ')}. Keep colour temperatures as stated; they change how the finishes look.`
-      : 'Lighting: soft, neutral (about 4000 K) ambient light only; no visible light fittings.'
+      ? `Lighting: ${light.join('; ')}.${offCamera.length ? ` ${offCamera.join(' ')}` : ''} Keep colour temperatures as stated; they change how the finishes look.`
+      : offCamera.length
+        ? `Lighting: ${offCamera.join(' ')}`
+        : 'Lighting: soft, neutral (about 4000 K) ambient light only; no visible light fittings.'
   );
+  for (const hint of b.inView?.sizeHints ?? []) lines.push(hint);
 
   const inv = Object.entries(b.inventory)
     .map(([k, n]) => `${k}: ${n}`)
@@ -1921,7 +1983,8 @@ export function viewFromWorldCamera(args: {
 // removed, so no code like "C3" appears anywhere a model could copy it.
 // (The texts were already written without them.)
 export function withoutRefs(brief: RenderBrief): unknown {
-  return JSON.parse(JSON.stringify(brief, (key, value) => (key === 'ref' ? undefined : value)));
+  // §174: itemId too, an in-view brief's link to the item map.
+  return JSON.parse(JSON.stringify(brief, (key, value) => (key === 'ref' || key === 'itemId' ? undefined : value)));
 }
 
 export function renderBriefFileStem(designName: string): string {

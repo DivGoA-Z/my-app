@@ -6,7 +6,7 @@
 // and 200 characters a text; this file only reads and writes.
 
 import { supabase } from '../Supabaseclient';
-import { MAX_ON, wordsKey, type AiWording, type Area, type Severity, type UseFor } from './knownProblemRules';
+import { MAX_ON, wordsKey, type AiWording, type Area, type ProblemInUse, type Severity, type UseFor } from './knownProblemRules';
 
 export interface KnownProblem {
   id: string;
@@ -124,4 +124,13 @@ export async function rewriteKnownProblem(words: Pick<ProblemWords, 'whatGoesWro
   if (!res.ok) throw new Error(body.error ?? `The AI rewrite isn’t available right now (${res.status}).`);
   if (body.question) return { question: body.question };
   return { ok: { picture: body.picture ?? '', check: body.check ?? '', repair: body.repair ?? '' } };
+}
+
+// The approved wording a picture of this business may use (spec Step 3):
+// known_problems_in_use(), never the owner's own words. If the list can't
+// be loaded, carry on without it: it never stops a picture.
+export async function fetchKnownProblemsInUse(): Promise<ProblemInUse[]> {
+  const { data, error } = await supabase.rpc('known_problems_in_use');
+  if (error || !Array.isArray(data)) return [];
+  return data as ProblemInUse[];
 }
