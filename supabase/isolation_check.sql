@@ -22,7 +22,7 @@
 --      and keeps an item added since;
 --   7. a sign-up still waiting for approval sees and writes nothing.
 --   (2 and 3 include self-checking picture jobs, §171: A can't read B's
---   jobs or spend on them.)
+--   jobs or spend on them. 4 includes Known problems, §173.)
 --
 -- Success: the editor's result shows one row, "ALL ISOLATION CHECKS
 -- PASSED". Any failure stops with a red error naming the check. (The
@@ -162,6 +162,21 @@ begin
     perform public.admin_set_ai_services(a, '{"help":true,"images":true,"design_agent":true}');
     raise exception '4: A switched on its own AI services';
   exception when raise_exception then if sqlerrm <> 'Not allowed' then raise; end if; end;
+  -- §173: Known problems are the software owner's. A sees none of the
+  -- list, can't add one or claim a rewrite; a job gets only approved
+  -- wording, never the owner's own words.
+  assert (select count(*) from public.picture_known_problems) = 0, '4: A read the known problems list';
+  begin
+    insert into public.picture_known_problems (id, what_goes_wrong, should_look_like, area, severity) values ('iso-kp', 'x', 'y', 'whole', 'must');
+    raise exception '4: A added a known problem';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.known_problem_rewrite_claim();
+    raise exception '4: A claimed a known-problem rewrite';
+  exception when raise_exception then if sqlerrm <> 'Not allowed' then raise; end if; end;
+  assert not exists (
+    select 1 from jsonb_array_elements(public.known_problems_in_use()) e where e ? 'what_goes_wrong' or e ? 'should_look_like'
+  ), '4: a job was given the owner''s own words';
   raise notice '4. Creating/joining a business and owner-only functions: refused. OK';
 
   -- 5. Files

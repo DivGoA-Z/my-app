@@ -141,7 +141,10 @@ no error).
   `isolation_check.sql` check 4 proves others are refused.
   `render_jobs` (§171) has NO write policies: every write is a
   `render_job_*` function, so the browser can't reset its call counters
-  (`supabase/render_jobs_check.sql` proves the caps). Storage
+  (`supabase/render_jobs_check.sql` proves the caps).
+  `picture_known_problems` (§173) is a platform table: only a super
+  admin reads or writes it; jobs get approved wording only, through
+  `known_problems_in_use()`. Storage
   buckets allow public read; writes go only into `<business_id>/...`,
   the business's own folder. Pass the business id into every upload
   path.

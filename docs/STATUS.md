@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 1 Jan 2027 (§152–§172 added; earlier sections not
+**Last updated:** 2 Jan 2027 (§152–§173 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -127,7 +127,9 @@ re-checked). Everything is on `main`.
   Step 1 built: a fourth Clients switch (off for all) and `render_jobs`,
   whose calls the database caps per job. Step 2 built (§172): the item
   map, which knows which items each camera sees (owner-only **Item map**
-  button in 3D; outlines not yet checked by eye). Step 3 is next.
+  button in 3D; checked by the owner on Neha Verma's kitchen). Step 3
+  built (§173): the owner's **Known problems** page, with AI rewriting
+  each problem once for approval. Step 4 is next.
 - **Setup screen** (§167) on a new business's first sign-in: business
   details → main rates (board per sheet) → catalogue → fitting a wall →
   done. Skippable; comes back until finished; existing businesses never
@@ -180,6 +182,11 @@ still checked by eye.
 
 ## Your to-dos before using this branch
 
+0. **From 2 Jan (§173, Known problems):**
+   - Re-run `supabase/schema.sql` (the Known problems table and its five
+     starting rows), then run `supabase/isolation_check.sql`.
+   - After pushing, open **Known problems** in the menu and try
+     **Add a problem** → **Next**. The rewrite needs the deployed Worker.
 0. **From 1 Jan, later (§171, self-checking pictures, Step 1):**
    - Re-run `supabase/schema.sql` (the switch and `render_jobs`).
    - Run `supabase/render_jobs_check.sql` and `supabase/isolation_check.sql`

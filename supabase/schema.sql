@@ -2950,6 +2950,146 @@ grant execute on function public.render_job_update(text, jsonb) to authenticated
 grant execute on function public.render_job_finish(text, text) to authenticated;
 
 -- ============================================================
+-- KNOWN PROBLEMS (§173)
+-- ============================================================
+-- docs/SELF_CHECKING_PICTURES_SPEC.md, Step 3: the software owner's own
+-- list of what usually goes wrong in AI pictures. Each problem is written
+-- in the owner's words, rewritten ONCE by AI into three texts (for making,
+-- checking and repairing a picture), and used only after the owner presses
+-- "Use this". Only the approved AI wording is ever sent, never the
+-- owner's words.
+--
+-- A PLATFORM table, like render_prompts: no business_id, because it
+-- belongs to the software. Kept in the database (not a file) so the owner
+-- changes it without a deploy. Only a super admin reads or writes it; a
+-- picture job gets the approved wording in use for its business through
+-- known_problems_in_use(), and nothing else.
+--
+-- ai_* hold the APPROVED wording; approved_words is what it was written
+-- from. When the owner changes their words or "Where?", the old approved
+-- wording stays in use until a new one is approved (the two differ, and
+-- the page says so).
+
+-- What an approved wording was written from: the words and "Where?".
+create or replace function public.known_problem_words(p_what text, p_should text, p_area text)
+returns text
+language sql
+immutable
+as $$ select trim(p_what) || E'\n' || trim(p_should) || E'\n' || p_area $$;
+
+create table if not exists public.picture_known_problems (
+  id text primary key,
+  what_goes_wrong text not null check (length(trim(what_goes_wrong)) between 1 and 200),
+  should_look_like text not null check (length(trim(should_look_like)) between 1 and 200),
+  area text not null check (area in ('appliances', 'lighting', 'windows_doors', 'cabinets', 'surfaces', 'whole')),
+  severity text not null check (severity in ('must', 'minor')),
+  -- "Use it for": only our business (testing), everyone, or off.
+  use_for text not null default 'testing' check (use_for in ('testing', 'everyone', 'off')),
+  -- Whose pictures a testing problem applies to: the owner's business.
+  testing_business_id text references public.businesses(id) on delete set null,
+  ai_picture text check (length(ai_picture) <= 200),
+  ai_check text check (length(ai_check) <= 200),
+  ai_repair text check (length(ai_repair) <= 200),
+  approved_words text,
+  approved_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  -- The three texts are approved together or not at all.
+  check ((ai_picture is null) = (ai_check is null) and (ai_check is null) = (ai_repair is null))
+);
+alter table public.picture_known_problems enable row level security;
+drop policy if exists "Super admin reads known problems" on public.picture_known_problems;
+create policy "Super admin reads known problems" on public.picture_known_problems
+  for select using (public.is_super_admin());
+drop policy if exists "Super admin inserts known problems" on public.picture_known_problems;
+create policy "Super admin inserts known problems" on public.picture_known_problems
+  for insert with check (public.is_super_admin());
+drop policy if exists "Super admin updates known problems" on public.picture_known_problems;
+create policy "Super admin updates known problems" on public.picture_known_problems
+  for update using (public.is_super_admin()) with check (public.is_super_admin());
+drop policy if exists "Super admin deletes known problems" on public.picture_known_problems;
+create policy "Super admin deletes known problems" on public.picture_known_problems
+  for delete using (public.is_super_admin());
+
+-- At most 15 switched on (testing or everyone), so a long list can't
+-- weaken the rest of the prompt (at most 6 reach any one prompt).
+create or replace function public.known_problems_max_on()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.use_for <> 'off' and (select count(*) from public.picture_known_problems where use_for <> 'off' and id <> new.id) >= 15 then
+    raise exception 'At most 15 known problems can be on. Switch one off first.';
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists known_problems_max_on on public.picture_known_problems;
+create trigger known_problems_max_on before insert or update on public.picture_known_problems
+  for each row execute function public.known_problems_max_on();
+
+-- The starting rows (the owner's, 1 Jan 2027): all Must fix, for
+-- everyone, with their AI wording already approved. Never overwritten: a
+-- re-run keeps the owner's edits.
+insert into public.picture_known_problems
+  (id, what_goes_wrong, should_look_like, area, severity, use_for, ai_picture, ai_check, ai_repair, approved_words, approved_at)
+values
+  ('kp-missing-or-extra', 'Items are missing, or there are items that aren''t in the design', 'Exactly the designed items are present, each once', 'whole', 'must', 'everyone', 'Every appliance, cabinet and fitting described above appears exactly once, in its place in the layout image.', 'Compared with the layout image, is any appliance, cabinet or fitting absent, repeated or added?', 'Match the layout image exactly: each item appears once, in its own place.', public.known_problem_words('Items are missing, or there are items that aren''t in the design', 'Exactly the designed items are present, each once', 'whole'), now()),
+  ('kp-chimney-hob', 'The chimney and hob don''t line up or match in size', 'The chimney hangs on the wall above the hob, lined up with it, at the designed width', 'appliances', 'must', 'everyone', 'The chimney hangs on the wall above the hob, lined up with it as in the layout image, at the width shown there.', 'Look at the chimney and the hob below it. Is the chimney shifted sideways, or wider or narrower, compared with the layout image?', 'Redraw the chimney at the position, width and height shown in the layout image, lined up with the hob.', public.known_problem_words('The chimney and hob don''t line up or match in size', 'The chimney hangs on the wall above the hob, lined up with it, at the designed width', 'appliances'), now()),
+  ('kp-appliance-fit', 'Appliances look stuck on, float, or leave odd gaps', 'Every appliance sits flush with the units beside it and rests properly on its surface', 'appliances', 'must', 'everyone', 'Each appliance sits flush against the units beside it and rests fully on its counter, floor or wall, with a thin contact shadow.', 'Look at the edges of each appliance. Does any float, overlap its neighbour or show a gap that the layout image doesn''t have?', 'Seat the appliance flush with the units beside it and fully on its surface, with a thin contact shadow.', public.known_problem_words('Appliances look stuck on, float, or leave odd gaps', 'Every appliance sits flush with the units beside it and rests properly on its surface', 'appliances'), now()),
+  ('kp-light-shadow', 'Light and shadow look unreal', 'Natural light from the designed sources only, with soft shadows under wall units and where objects meet', 'lighting', 'must', 'everyone', 'Light comes only from the window and lights described above, with soft shadows under the wall units and where objects touch.', 'Look under the wall units and where objects touch the counter. Are soft shadows absent, or do shadows fall in conflicting directions?', 'Relight from the described sources only, adding soft shadows under the wall units and where objects touch.', public.known_problem_words('Light and shadow look unreal', 'Natural light from the designed sources only, with soft shadows under wall units and where objects meet', 'lighting'), now()),
+  ('kp-window-size', 'The window is the wrong size or shape', 'The window keeps the exact size, shape and position of the layout image', 'windows_doors', 'must', 'everyone', 'The window has the same width, height and position as in the layout image, with straight, even frames.', 'Is the window wider, narrower, taller, shorter or in a different place than in the layout image?', 'Redraw the window at the exact width, height and position shown in the layout image, with straight, even frames.', public.known_problem_words('The window is the wrong size or shape', 'The window keeps the exact size, shape and position of the layout image', 'windows_doors'), now())
+on conflict (id) do nothing;
+
+-- The approved wording a picture job of the caller's business may use:
+-- switched on for everyone, or for testing in the caller's own business,
+-- and approved. Never the owner's own words.
+create or replace function public.known_problems_in_use()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', k.id, 'where', k.area, 'severity', k.severity,
+    'picture', k.ai_picture, 'check', k.ai_check, 'repair', k.ai_repair) order by k.created_at, k.id), '[]'::jsonb)
+  from public.picture_known_problems k
+  where k.ai_picture is not null
+    and (k.use_for = 'everyone' or (k.use_for = 'testing' and k.testing_business_id = public.current_business_id()));
+$$;
+
+-- AI rewrites of a problem: at most 50 a day (India time), software owner
+-- only. The Worker claims one before each rewrite call.
+create table if not exists public.known_problem_rewrites (
+  id text primary key default gen_random_uuid()::text,
+  user_id uuid,
+  created_at timestamptz not null default now()
+);
+alter table public.known_problem_rewrites enable row level security;
+
+create or replace function public.known_problem_rewrite_claim()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_super_admin() then raise exception 'Not allowed'; end if;
+  perform pg_advisory_xact_lock(hashtext('known_problem_rewrite_claim'));
+  if (select count(*) from public.known_problem_rewrites
+      where created_at >= (date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')) >= 50 then
+    raise exception 'At most 50 rewrites a day. Try again tomorrow.';
+  end if;
+  insert into public.known_problem_rewrites (user_id) values (auth.uid());
+end $$;
+
+revoke execute on function public.known_problems_in_use() from public, anon;
+grant execute on function public.known_problems_in_use() to authenticated;
+revoke execute on function public.known_problem_rewrite_claim() from public, anon;
+grant execute on function public.known_problem_rewrite_claim() to authenticated;
+
+-- ============================================================
 -- IMAGE PROMPTS (§137)
 -- ============================================================
 -- The software owner's prompt lab: up to five named prompts for Make

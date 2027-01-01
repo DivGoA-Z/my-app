@@ -20,6 +20,7 @@ import { CustomersPage } from './components/customers/CustomersPage';
 import { ProductionPage } from './components/production/ProductionPage';
 import { UsagePage } from './components/admin/UsagePage';
 import { PromptsPage } from './components/admin/PromptsPage';
+import { KnownProblemsPage } from './components/admin/KnownProblemsPage';
 import { SignupsPage } from './components/admin/SignupsPage';
 import { ClientsPage } from './components/admin/ClientsPage';
 import { SetupScreen } from './components/setup/SetupScreen';
@@ -55,6 +56,7 @@ type View =
   | 'settings'
   | 'usage'
   | 'prompts'
+  | 'problems'
   | 'signups'
   | 'clients'
   | 'canvas'
@@ -73,6 +75,7 @@ const SCREEN_NAMES: Record<View, string> = {
   settings: 'Settings',
   usage: 'Usage',
   prompts: 'Prompts',
+  problems: 'Known problems',
   signups: 'Sign-ups',
   clients: 'Clients',
   canvas: 'Design editor',
@@ -287,6 +290,7 @@ function App() {
     view === 'settings' ||
     view === 'usage' ||
     view === 'prompts' ||
+    view === 'problems' ||
     view === 'signups' ||
     view === 'clients'
   ) {
@@ -319,6 +323,7 @@ function App() {
         {view === 'settings' && <SettingsPage />}
         {view === 'usage' && <UsagePage onOpenClients={() => navigate('clients')} />}
         {view === 'prompts' && <PromptsPage />}
+        {view === 'problems' && <KnownProblemsPage />}
         {view === 'signups' && <SignupsPage />}
         {view === 'clients' && <ClientsPage />}
         {view === 'catalogue' && (

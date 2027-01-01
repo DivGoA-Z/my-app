@@ -9889,3 +9889,111 @@ The thresholds live in `lib/pictureCheck/limits.ts`.
 - **Not yet seen in a browser.** This step is done only once the owner has
   checked the outlines on one real design.
 
+## §173 Self-checking pictures, Step 3: Known problems (2 Jan 2027)
+
+**What:** a software-owner page, **Known problems**, beside Prompts. It is
+the owner's own list of what usually goes wrong in AI pictures (spec Step
+3), which a picture job watches for. Each problem has five fields: "What
+goes wrong?", "What should it look like?", "Where?", "How serious?" and
+"Use it for".
+- **Next** has AI rewrite the note into three texts: "For making the
+  picture", "For checking the picture" and "For repairing the picture".
+  They're shown beside the owner's words, as editable boxes.
+- **Use this** approves them. **Rewrite again** asks again. **Back**
+  returns to the form.
+- Nothing is used in any picture until Use this is pressed.
+
+**Only the approved AI wording is ever sent:**
+- `ai_*` hold the approved texts.
+- `approved_words` is what they were written from: the trimmed words and
+  "Where?", computed the same way by `known_problem_words()` in SQL and
+  `wordsKey()` in the app.
+- When the owner changes the words or "Where?", the row shows "Your words
+  changed: the earlier AI wording is in use until you approve a new one."
+  The old wording keeps being used until then.
+- A failed rewrite saves the words as a draft ("Saved, but not in use yet.
+  Try the rewrite again."). The raw words are never used instead.
+- A picture job gets its problems from `known_problems_in_use()`: approved
+  rows that are on for everyone, or on for testing in the caller's own
+  business. It gets only id, where, severity and the three texts.
+
+**Once per save, never per picture:**
+- The rewrite runs only on Next with new words or a new "Where?", or on
+  Rewrite again. Changing only how serious it is, or who it's for, saves
+  directly (the button reads Save, not Next).
+- It goes through `/api/known-problems/rewrite`
+  (`worker/knownProblemHandler.ts`), with the inspectors' model
+  (`GEMINI_CHECK_MODEL`, default `gemini-3.8-flash`) and structured output
+  at temperature 0.
+- The request sends the spec's instruction word for word, then the note as
+  data inside `<note>` tags.
+- `known_problem_rewrite_claim()` runs first. It refuses anyone but a super
+  admin ('Not allowed' → 403) and more than 50 rewrites a day, counted on
+  India time.
+- The tokens count in the owner's business as AI pictures (kind `image`,
+  0 images, model `rewrite:<model>`). They're counted even when the answer
+  can't be read.
+
+**The list:**
+- `picture_known_problems` is a platform table (no business_id, like
+  render_prompts). RLS lets only a super admin read or write it.
+  `isolation_check.sql` check 4 proves a business can't read it, add to it
+  or claim a rewrite, and that a job never receives the owner's words.
+- At most 15 can be on, enforced by a trigger. Each text is at most 200
+  characters, and the three AI texts are approved together or not at all
+  (check constraints).
+- New problems start on "Only our business (testing)". The owner's
+  business id is passed explicitly as `testing_business_id`. Switching a
+  problem to Everyone asks "This changes pictures for every business.
+  Continue?".
+- The five starting rows from the spec are seeded already approved, for
+  everyone, with `on conflict do nothing`, so a re-run never undoes an
+  edit.
+- The rows say "Not checked in any picture yet." The spec's "Seen in 7 of
+  the last 50 pictures · fixed 5 times" needs the job records from Steps
+  6–7.
+
+**Warnings, never blocks** (`rewriteWarnings`):
+- the "picture" text says no, not, avoid or without (as whole words);
+- any text has a number the owner didn't write;
+- a text is over 200 characters. Use this stays disabled until each text
+  fits.
+
+**Which problems reach one prompt** (`problemsForPrompt`, for Step 4):
+- only those whose "Where?" is in view; Lighting and Whole picture always
+  are;
+- at most 6;
+- Must fix first, then the most often seen, then the list's order.
+
+**Tested:**
+- **Local Postgres:**
+  - schema loads and re-runs; the five seeds are approved with matching
+    words;
+  - a 16th problem switched on is refused, and an off one is allowed;
+  - the 51st rewrite of the day is refused;
+  - half-approved wording is refused;
+  - the isolation and job checks pass.
+- **Worker tests:**
+  - the request format;
+  - reading three texts or a question;
+  - an unreadable answer: 502, tokens still counted;
+  - refusal before any AI call for a non-owner, and 429 at 50.
+- **Rules tests:** status, warnings (including "not" inside a word, which
+  isn't flagged), and the choice of 6.
+- **Screen tests:**
+  - the list, statuses and what the AI reads;
+  - Next → wording beside the owner's words, nothing saved until Use this,
+    then saved with the edited wording;
+  - a question keeps the form open;
+  - a failed rewrite saves a draft only;
+  - Everyone asks first;
+  - a severity-only edit saves without a rewrite.
+- **Real model:** three notes went through the same request and parser. An
+  English one and a Hindi-English mix ("chimney bahut bada aa raha hai hob
+  se") came back as clean wording with no warnings; "it looks bad" came
+  back as a question. About 6 s and 500–1,000 tokens each.
+- **Not seen in a browser.**
+- **Waiting for Step 4:** the spec's checks that depend on See prompt (the
+  tap problem appearing only with a tap in view, and never in the owner's
+  words).
+

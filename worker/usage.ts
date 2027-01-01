@@ -28,7 +28,7 @@ export async function signedInToken(request: Request, env: SupabaseEnv): Promise
   return res.ok ? token : null;
 }
 
-async function rpc(env: SupabaseEnv, token: string, fn: string, args: Record<string, unknown>): Promise<Response> {
+export async function rpc(env: SupabaseEnv, token: string, fn: string, args: Record<string, unknown>): Promise<Response> {
   return fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: 'POST',
     headers: {

@@ -12,15 +12,18 @@
 //   SUPABASE_URL, SUPABASE_ANON_KEY   the same public values the app uses
 //   GEMINI_API_KEY      Google AI Studio API key, for "Make image" (a Secret, §132)
 //   GEMINI_IMAGE_MODEL  optional; the Gemini image model (default in renderHandler.ts)
+//   GEMINI_CHECK_MODEL  optional; the inspectors' and Known problems' text model
+//                       (default in knownProblemHandler.ts, §173)
 
 import guide from '../docs/chatbot/APP_GUIDE_FOR_ASSISTANT.md';
 import { handleHelp, type HelpEnv } from './helpHandler';
 import { handleRender, type RenderEnv } from './renderHandler';
+import { handleKnownProblemRewrite, type KnownProblemEnv } from './knownProblemHandler';
 
 // The Durable Object class must be exported from the Worker's entry (§135).
 export { GeminiProxy } from './geminiProxy';
 
-interface Env extends HelpEnv, RenderEnv {
+interface Env extends HelpEnv, RenderEnv, KnownProblemEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
@@ -29,6 +32,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === '/api/help') return handleHelp(request, env, guide);
     if (pathname === '/api/render') return handleRender(request, env);
+    if (pathname === '/api/known-problems/rewrite') return handleKnownProblemRewrite(request, env);
     if (pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
     return env.ASSETS.fetch(request);
   },
