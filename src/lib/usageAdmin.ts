@@ -29,7 +29,31 @@ export interface BusinessUsage {
   // What applies (own, else default) and what's been used.
   limits: Limits;
   used: UsedNumbers;
+  // §170, the Clients page. Missing from a database where schema.sql
+  // hasn't been re-run: then every switch reads off and can't be saved.
+  services: AiServices;
+  createdAt: string | null;
+  isDemo: boolean;
+  setupFinished: boolean;
+  members: number;
 }
+
+// §170: the AI services a business (client) may use, each switched by the
+// software owner. The database enforces them (usage_check for Help and
+// pictures; the design agent checks my_ai_services when it signs in).
+export const AI_SERVICES = [
+  { key: 'help', label: 'Help assistant', hint: 'The ? button: answers questions about the app' },
+  { key: 'images', label: 'AI pictures', hint: 'Make image in 3D: photo-realistic pictures of a design' },
+  { key: 'design_agent', label: 'Design agent', hint: 'Designs a whole kitchen from a brief (in development)' },
+] as const;
+export type AiServiceKey = (typeof AI_SERVICES)[number]['key'];
+export type AiServices = Record<AiServiceKey, boolean>;
+
+export const pickServices = (o: Partial<AiServices> | null | undefined): AiServices => ({
+  help: o?.help === true,
+  images: o?.images === true,
+  design_agent: o?.design_agent === true,
+});
 
 export interface UsageOverview {
   defaults: Limits;
@@ -44,7 +68,17 @@ export async function fetchUsageOverview(): Promise<UsageOverview> {
   if (error) throw new Error(error.message.includes('Not allowed') ? 'Only the software owner can see this page.' : `Couldn’t load usage: ${error.message}`);
   const d = data as {
     defaults: Partial<Limits>;
-    businesses: { id: string; name: string; own: Partial<Limits> | null; status: { limits: Partial<Limits>; used: UsedNumbers } }[];
+    businesses: {
+      id: string;
+      name: string;
+      own: Partial<Limits> | null;
+      status: { limits: Partial<Limits>; used: UsedNumbers };
+      services?: Partial<AiServices>;
+      createdAt?: string;
+      isDemo?: boolean;
+      setupFinished?: boolean;
+      members?: number;
+    }[];
   };
   return {
     defaults: pickLimits(d.defaults),
@@ -54,6 +88,11 @@ export async function fetchUsageOverview(): Promise<UsageOverview> {
       own: b.own ? pickLimits(b.own) : null,
       limits: pickLimits(b.status.limits),
       used: b.status.used,
+      services: pickServices(b.services),
+      createdAt: b.createdAt ?? null,
+      isDemo: b.isDemo === true,
+      setupFinished: b.setupFinished !== false,
+      members: b.members ?? 0,
     })),
   };
 }
@@ -88,6 +127,26 @@ export async function saveDefaultLimits(limits: Limits): Promise<void> {
 export async function saveBusinessLimits(businessId: string, limits: Limits): Promise<void> {
   const { error } = await supabase.rpc('admin_set_business_usage_limits', { p_business: businessId, p_limits: limits });
   if (error) throw new Error(`Couldn’t save the limits: ${error.message}`);
+}
+
+// Switches one or more of a client's services; returns them all as saved.
+export async function saveAiServices(businessId: string, patch: Partial<AiServices>): Promise<AiServices> {
+  const { data, error } = await supabase.rpc('admin_set_ai_services', { p_business: businessId, p_services: patch });
+  if (error) {
+    if (error.code === 'PGRST202' || /could not find the function/i.test(error.message)) {
+      throw new Error('Not set up yet: re-run supabase/schema.sql.');
+    }
+    throw new Error(`Couldn’t save: ${error.message}`);
+  }
+  return pickServices(data as Partial<AiServices>);
+}
+
+// The signed-in person's own business's services (its Usage page). Null
+// when they can't be read (schema.sql not re-run).
+export async function fetchMyAiServices(): Promise<AiServices | null> {
+  const { data, error } = await supabase.rpc('my_ai_services');
+  if (error) return null;
+  return pickServices(data as Partial<AiServices>);
 }
 
 // "12,500" → 12500; "" → null; anything else → undefined (invalid).

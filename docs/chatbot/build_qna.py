@@ -111,7 +111,7 @@ QA = [
 ('E', 'chimney is at wrong height',
  'Select the chimney and change **Off floor (mm)**: the height of its bottom edge from the floor. About 850 is counter level; a chimney usually goes around 1500–1650, about 650–750 above the hob.'),
 ('J', 'how many AI images can we still make today',
- 'Open **Usage** in the main menu. Under **Your usage**, the **Images** row shows **Today**, **This week** and **This month**: how many you\'ve made out of the limit, and a line like "At this rate: runs out around 8:00 pm today".\n\nWhen a limit is reached it resets at midnight, on Monday, or on the 1st. Only the software owner can raise it.'),
+ 'Open **Usage** in the main menu. Under **Your usage**, the **Images** row shows **Today**, **This week** and **This month**: how many you\'ve made out of the limit, and a line like "At this rate: runs out around 8:00 pm today".\n\nWhen a limit is reached it resets at midnight, on Monday, or on the 1st. Only the software owner can raise it.\n\nIf it says AI pictures aren\'t turned on for your business, that\'s not a limit: **Usage** → **AI services** shows what\'s on, and the software owner turns them on.'),
 ('E', 'how do I make a hole in the countertop for the sink',
  'The hole is set on the sink in the catalogue, not on the cabinet:\n\n1. Go to **Catalogue** → **Appliances** and open your sink.\n2. Fill in **Countertop cutout width** and **Cutout depth** (a little smaller than the sink, e.g. 560 × 440 for a 600 × 450 sink).\n3. Press **Save**.\n\nEvery kitchen where that sink sits on a counter gets the hole.'),
 ('E', 'sink is showing as white box in 3d',

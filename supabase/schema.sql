@@ -2169,6 +2169,10 @@ begin
   insert into public.business_users (business_id, user_id, role) values (b, p_user, 'owner');
   perform public.copy_catalog('biz_starter', b, 'starter:', b || ':');
   perform public.save_catalog_default(b);
+  -- §170: every AI service starts OFF; the owner switches them on per
+  -- client on the Clients page. (No row would mean off too; the row
+  -- makes it explicit.)
+  insert into public.business_ai_services (business_id) values (b) on conflict (business_id) do nothing;
   return b;
 end $$;
 
@@ -2236,6 +2240,47 @@ create table if not exists public.business_usage_limits (
   updated_at timestamptz not null default now()
 );
 alter table public.business_usage_limits enable row level security;
+
+-- §170: which AI services each business (client) may use, switched by
+-- the software owner on the Clients page. Three: help (the Help
+-- assistant), images (Make image), design_agent (the kitchen design
+-- agent, agent/). No row = all off: approve_new_business writes an
+-- all-off row for every new business (the owner's call, 1 Jan 2027).
+-- Created and BACKFILLED ONCE, inside the "doesn't exist yet" test, so
+-- businesses that existed before keep what they had (Help and pictures
+-- on; the agent, never offered, off) and a re-run never turns anything
+-- on. RLS on, no policies: read and written only through the functions
+-- below.
+do $$
+begin
+  if to_regclass('public.business_ai_services') is null then
+    create table public.business_ai_services (
+      business_id text primary key references public.businesses(id) on delete cascade,
+      help boolean not null default false,
+      images boolean not null default false,
+      design_agent boolean not null default false,
+      updated_at timestamptz not null default now()
+    );
+    insert into public.business_ai_services (business_id, help, images, design_agent)
+    select id, true, true, false from public.businesses where id <> 'biz_starter';
+  end if;
+end $$;
+alter table public.business_ai_services enable row level security;
+
+-- Internal: one business's switches, all false without a row.
+create or replace function public.ai_services_for(p_business text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'help', coalesce((select help from public.business_ai_services where business_id = p_business), false),
+    'images', coalesce((select images from public.business_ai_services where business_id = p_business), false),
+    'design_agent', coalesce((select design_agent from public.business_ai_services where business_id = p_business), false)
+  );
+$$;
 
 create table if not exists public.ai_usage_events (
   id text primary key default gen_random_uuid()::text,
@@ -2317,6 +2362,13 @@ begin
   if exists (select 1 from public.businesses where id = b and is_demo) then
     return jsonb_build_object('allowed', false, 'reason', 'AI features are turned off on this demo account.');
   end if;
+  -- §170: the service must be switched on for this business.
+  if p_kind = 'help' and not (public.ai_services_for(b)->>'help')::boolean then
+    return jsonb_build_object('allowed', false, 'reason', 'The Help assistant isn’t turned on for your business. Ask the software owner to turn it on.');
+  end if;
+  if p_kind = 'image' and not (public.ai_services_for(b)->>'images')::boolean then
+    return jsonb_build_object('allowed', false, 'reason', 'AI pictures aren’t turned on for your business. Ask the software owner to turn them on.');
+  end if;
   s := public.usage_status_for(b);
   foreach w in array array['day', 'week', 'month'] loop
     label := case w when 'day' then 'today' when 'week' then 'this week' else 'this month' end;
@@ -2371,9 +2423,16 @@ begin
         'id', b.id,
         'name', b.name,
         'own', (select to_jsonb(o) - 'business_id' from public.business_usage_limits o where o.business_id = b.id),
-        'status', public.usage_status_for(b.id)
+        'status', public.usage_status_for(b.id),
+        -- §170, the Clients page: switches and who the client is.
+        'services', public.ai_services_for(b.id),
+        'createdAt', b.created_at,
+        'isDemo', b.is_demo,
+        'setupFinished', b.setup_finished_at is not null,
+        'members', (select count(*) from public.business_users bu where bu.business_id = b.id)
       ) order by b.name)
       from public.businesses b
+      where b.id <> 'biz_starter'
     ), '[]'::jsonb)
   );
 end $$;
@@ -2463,6 +2522,61 @@ begin
     ) x
   ), '[]'::jsonb);
 end $$;
+
+-- §170: switch a client's AI services. p_services: {help, images,
+-- design_agent}, each true/false; a key left out keeps its value.
+create or replace function public.admin_set_ai_services(p_business text, p_services jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  cur jsonb;
+begin
+  if not public.is_super_admin() then raise exception 'Not allowed'; end if;
+  if p_business = 'biz_starter' or not exists (select 1 from public.businesses where id = p_business) then
+    raise exception 'No business with id %.', p_business;
+  end if;
+  cur := public.ai_services_for(p_business);
+  insert into public.business_ai_services as s (business_id, help, images, design_agent, updated_at)
+  values (
+    p_business,
+    coalesce((p_services->>'help')::boolean, (cur->>'help')::boolean),
+    coalesce((p_services->>'images')::boolean, (cur->>'images')::boolean),
+    coalesce((p_services->>'design_agent')::boolean, (cur->>'design_agent')::boolean),
+    now()
+  )
+  on conflict (business_id) do update set
+    help = excluded.help, images = excluded.images, design_agent = excluded.design_agent, updated_at = now();
+  return public.ai_services_for(p_business);
+end $$;
+
+-- The caller's own business's switches: its Usage page, and the design
+-- agent's sign-in (agent/session.ts), which refuses to start when off.
+-- The demo's are all off, as usage_check treats it.
+create or replace function public.my_ai_services()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  b text := public.current_business_id();
+begin
+  if b is null then raise exception 'No business for this account'; end if;
+  if exists (select 1 from public.businesses where id = b and is_demo) then
+    return jsonb_build_object('help', false, 'images', false, 'design_agent', false);
+  end if;
+  return public.ai_services_for(b);
+end $$;
+
+revoke execute on function public.ai_services_for(text) from public, anon, authenticated;
+revoke execute on function public.admin_set_ai_services(text, jsonb) from public, anon;
+grant execute on function public.admin_set_ai_services(text, jsonb) to authenticated;
+revoke execute on function public.my_ai_services() from public, anon;
+grant execute on function public.my_ai_services() to authenticated;
 
 revoke execute on function public.usage_status_for(text) from public, anon, authenticated;
 revoke execute on function public.admin_business_renders(text, int) from public, anon;

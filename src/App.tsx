@@ -21,6 +21,7 @@ import { ProductionPage } from './components/production/ProductionPage';
 import { UsagePage } from './components/admin/UsagePage';
 import { PromptsPage } from './components/admin/PromptsPage';
 import { SignupsPage } from './components/admin/SignupsPage';
+import { ClientsPage } from './components/admin/ClientsPage';
 import { SetupScreen } from './components/setup/SetupScreen';
 import { SettingsPage } from './components/settings/SettingsPage';
 import { useLayoutStore } from './store/layoutStore';
@@ -55,6 +56,7 @@ type View =
   | 'usage'
   | 'prompts'
   | 'signups'
+  | 'clients'
   | 'canvas'
   | 'designer'
   | 'present'
@@ -72,6 +74,7 @@ const SCREEN_NAMES: Record<View, string> = {
   usage: 'Usage',
   prompts: 'Prompts',
   signups: 'Sign-ups',
+  clients: 'Clients',
   canvas: 'Design editor',
   designer: 'Cabinet Designer',
   present: 'Present',
@@ -284,7 +287,8 @@ function App() {
     view === 'settings' ||
     view === 'usage' ||
     view === 'prompts' ||
-    view === 'signups'
+    view === 'signups' ||
+    view === 'clients'
   ) {
     content = (
       <AppShell page={view} onNavigate={navigate}>
@@ -313,9 +317,10 @@ function App() {
           </div>
         )}
         {view === 'settings' && <SettingsPage />}
-        {view === 'usage' && <UsagePage />}
+        {view === 'usage' && <UsagePage onOpenClients={() => navigate('clients')} />}
         {view === 'prompts' && <PromptsPage />}
         {view === 'signups' && <SignupsPage />}
+        {view === 'clients' && <ClientsPage />}
         {view === 'catalogue' && (
           <div className="flex flex-col gap-5 px-4 py-6 md:px-8 lg:px-10 lg:py-8">
             {/* Opened from inside a design: one tap back, and it floats, so

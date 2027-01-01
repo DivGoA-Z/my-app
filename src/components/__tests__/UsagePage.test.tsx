@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 //
 // The Usage page (§132, §134): everyone sees their own business's usage
-// with a straight-line projection; only the software owner also sees the
-// default limits and every business. The usage functions are mocked:
-// nothing here reaches Supabase.
+// with a straight-line projection, and which AI services are on (§170).
+// The software owner's Clients page (§170): every business's services,
+// switched on or off, and its limits and images (moved from Usage). The
+// usage functions are mocked: nothing here reaches Supabase.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { fetchBusinessRenders } from '../../lib/usageAdmin';
+import { fetchBusinessRenders, saveAiServices } from '../../lib/usageAdmin';
 import { UsagePage } from '../admin/UsagePage';
+import { ClientsPage } from '../admin/ClientsPage';
 import { useAuthStore } from '../../store/authStore';
 
 const limits = { images_per_day: 20, images_per_week: 100, images_per_month: 300, tokens_per_day: 500000, tokens_per_week: null, tokens_per_month: 8000000 };
@@ -36,6 +38,8 @@ vi.mock('../../lib/usageAdmin', async (importOriginal) => {
         designName: 'Kitchen',
       },
     ]),
+    fetchMyAiServices: vi.fn(async () => ({ help: true, images: false, design_agent: false })),
+    saveAiServices: vi.fn(async (_id: string, patch: Record<string, boolean>) => ({ help: false, images: false, design_agent: false, ...patch })),
     fetchUsageOverview: vi.fn(async () => ({
       defaults: limits,
       businesses: [
@@ -45,6 +49,23 @@ vi.mock('../../lib/usageAdmin', async (importOriginal) => {
           own: null,
           limits,
           used: { images_day: 1, images_week: 1, images_month: 1, tokens_day: 0, tokens_week: 0, tokens_month: 0 },
+          services: { help: false, images: false, design_agent: false },
+          createdAt: '2026-12-29T10:00:00+05:30',
+          isDemo: false,
+          setupFinished: false,
+          members: 2,
+        },
+        {
+          id: 'demo',
+          name: 'Demo Kitchens',
+          own: null,
+          limits,
+          used: { images_day: 0, images_week: 0, images_month: 0, tokens_day: 0, tokens_week: 0, tokens_month: 0 },
+          services: { help: false, images: false, design_agent: false },
+          createdAt: null,
+          isDemo: true,
+          setupFinished: true,
+          members: 1,
         },
       ],
     })),
@@ -62,25 +83,63 @@ describe('Usage page', () => {
     expect(screen.getByText('Nothing used yet.')).toBeTruthy();
     expect(screen.getAllByText(/used · no limit/)).toHaveLength(1);
     expect(screen.queryByRole('heading', { name: 'Default limits' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Businesses' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Clients' })).toBeNull();
     expect(screen.queryByText('Sharma Kitchens')).toBeNull();
   });
 
-  it('the software owner also sees the defaults and every business', async () => {
-    useAuthStore.setState({ isSuperAdmin: true });
+  it('shows which AI services are on for your business, read-only (§170)', async () => {
     render(<UsagePage />);
-    expect(await screen.findByText('Sharma Kitchens')).toBeTruthy();
-    expect(screen.getByText('Your usage')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Default limits' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Businesses' })).toBeTruthy();
+    const help = await screen.findByText('Help assistant');
+    expect(help.parentElement).toHaveTextContent('Help assistant On');
+    expect(screen.getByText('AI pictures').parentElement).toHaveTextContent('AI pictures Off');
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
-  it('the software owner opens a business’s images, with customer and design (§136)', async () => {
-    const user = userEvent.setup();
+  it('the software owner is pointed to Clients; every business is there, not here', async () => {
     useAuthStore.setState({ isSuperAdmin: true });
-    render(<UsagePage />);
-    await screen.findByText('Sharma Kitchens');
-    await user.click(screen.getByRole('button', { name: 'Images' }));
+    const onOpenClients = vi.fn();
+    const user = userEvent.setup();
+    render(<UsagePage onOpenClients={onOpenClients} />);
+    await screen.findByText('Your usage');
+    expect(screen.queryByText('Sharma Kitchens')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open Clients →' }));
+    expect(onOpenClients).toHaveBeenCalled();
+  });
+});
+
+describe('Clients page (§170)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ isSuperAdmin: true });
+    vi.mocked(saveAiServices).mockClear();
+  });
+
+  it('lists each client with who it is, its limits, and three switches (the demo has none)', async () => {
+    render(<ClientsPage />);
+    const card = await screen.findByRole('article', { name: 'Sharma Kitchens' });
+    expect(card).toHaveTextContent('Approved 29 Dec 2026 · 2 logins · Setup not finished');
+    expect(screen.getByRole('heading', { name: 'Default limits' })).toBeTruthy();
+    const group = screen.getByRole('group', { name: 'AI services for Sharma Kitchens' });
+    expect(within(group).getAllByRole('switch')).toHaveLength(3);
+    for (const sw of within(group).getAllByRole('switch')) expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(within(screen.getByRole('article', { name: 'Demo Kitchens' })).queryByRole('switch')).toBeNull();
+    expect(screen.getByText(/AI services are always off here/)).toBeTruthy();
+  });
+
+  it('a switch saves straight away, one service at a time, and shows what was saved', async () => {
+    const user = userEvent.setup();
+    render(<ClientsPage />);
+    const group = await screen.findByRole('group', { name: 'AI services for Sharma Kitchens' });
+    await user.click(within(group).getByRole('switch', { name: 'AI pictures' }));
+    expect(saveAiServices).toHaveBeenCalledWith('b1', { images: true });
+    expect(within(group).getByRole('switch', { name: 'AI pictures' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(group).getByRole('switch', { name: 'Help assistant' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('opens a business’s images, with customer and design (§136)', async () => {
+    const user = userEvent.setup();
+    render(<ClientsPage />);
+    const card = await screen.findByRole('article', { name: 'Sharma Kitchens' });
+    await user.click(within(card).getByRole('button', { name: 'Images' }));
     expect(await screen.findByText('Neha Verma · Kitchen')).toBeTruthy();
     expect(fetchBusinessRenders).toHaveBeenCalledWith('b1');
     await user.click(screen.getByRole('button', { name: /AI image for Neha Verma/ }));

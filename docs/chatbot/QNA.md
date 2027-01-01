@@ -506,6 +506,8 @@ Open **Usage** in the main menu. Under **Your usage**, the **Images** row shows 
 
 When a limit is reached it resets at midnight, on Monday, or on the 1st. Only the software owner can raise it.
 
+If it says AI pictures aren't turned on for your business, that's not a limit: **Usage** → **AI services** shows what's on, and the software owner turns them on.
+
 ### 88. how to put my company logo on quote
 
 Go to **Settings** → **Logo** → **Upload logo** and choose a PNG or JPG. A wide logo on a white or transparent background prints best. It's printed at the top of your quote PDFs.

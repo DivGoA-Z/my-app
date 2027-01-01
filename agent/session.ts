@@ -73,6 +73,14 @@ export async function connect(): Promise<Business> {
   const { data: member, error: memberError } = await supabase.from('business_users').select('business_id').eq('user_id', data.user.id).limit(1).maybeSingle();
   if (memberError) throw new Error(`Couldn't read the login's business: ${memberError.message}`);
   if (!member?.business_id) throw new Error(`${email} isn't linked to a business yet.`);
+  // §170: the software owner switches the design agent on per business
+  // (Clients page). Fails CLOSED like the Worker's usage check: if the
+  // switch can't be read (schema.sql not re-run), the agent doesn't run.
+  const { data: services, error: servicesError } = await supabase.rpc('my_ai_services');
+  if (servicesError) throw new Error(`Couldn't check whether the design agent is on for this business: ${servicesError.message}. Re-run supabase/schema.sql if it's missing.`);
+  if ((services as { design_agent?: boolean } | null)?.design_agent !== true) {
+    throw new Error('The design agent isn’t turned on for this business. The software owner can turn it on: Clients → Design agent.');
+  }
 
   const [catalog, applianceCatalog, finishes, handles, fixtureCatalog, rates, construction, style, standard, fitRules] = await Promise.all([
     fetchCabinetCatalog(),

@@ -34,6 +34,11 @@ approve. It runs the same steps as the SQL below. The page shows only
 to a super admin; if it's missing, add yourself once in the SQL editor:
 `insert into super_admins (user_id) select id from auth.users where email = '<your email>';`
 
+**Then switch on its AI services (§170):** a new business starts with
+every AI service off. Open **Clients** in the menu, find the business and
+switch on **Help assistant**, **AI pictures** and, if it's theirs to
+use, **Design agent**. Each switch saves as you press it.
+
 The SQL below still works, and is what to use if the page can't.
 
 ### The three things

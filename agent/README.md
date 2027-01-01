@@ -51,6 +51,14 @@ The agent saves each attempt as a NEW customer called **AI draft ·
 customer if you don't want it. Rename it freely: the tag is stored on
 the customer (`projects.made_by_ai`, §165), not in the name.
 
+## Switched on per business
+
+The agent runs only for a business whose **Design agent** is switched
+on: the software owner's **Clients** page (§170). Every business starts
+with it off, yours included, so switch it on for `biz_default` before
+using the agent. Otherwise `connect()` stops with "The design agent
+isn't turned on for this business".
+
 ## Which login
 
 Use a separate login for the agent, linked to the business, not the

@@ -139,6 +139,11 @@ begin
     perform public.admin_approve_signup('00000000-0000-4000-8000-00000000000c', b);
     raise exception '4: A added someone to B';
   exception when raise_exception then if sqlerrm <> 'Not allowed' then raise; end if; end;
+  -- §170: A can't switch on AI services, for itself or anyone.
+  begin
+    perform public.admin_set_ai_services(a, '{"help":true,"images":true,"design_agent":true}');
+    raise exception '4: A switched on its own AI services';
+  exception when raise_exception then if sqlerrm <> 'Not allowed' then raise; end if; end;
   raise notice '4. Creating/joining a business and owner-only functions: refused. OK';
 
   -- 5. Files

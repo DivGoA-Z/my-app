@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 29 Dec 2026 (§152–§169 added; earlier sections not
+**Last updated:** 1 Jan 2027 (§152–§170 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -118,6 +118,9 @@ re-checked). Everything is on `main`.
   **Sign-ups** page (§166): a new business, or join an existing one
   (confirmed); Home says how many wait; the waiting screen rechecks by
   itself every 30 s.
+- **Clients** page (§170, super admin): per business, switches for Help
+  assistant, AI pictures and Design agent (enforced by the database;
+  new businesses all off), plus its limits, usage and AI images.
 - **Setup screen** (§167) on a new business's first sign-in: business
   details → main rates (board per sheet) → catalogue → fitting a wall →
   done. Skippable; comes back until finished; existing businesses never
@@ -161,7 +164,7 @@ re-checked). Everything is on `main`.
 
 ## Tests
 
-`npm test` (Vitest): **526 tests** in 78 files. Maths tests cover pricing, the cutting list, nesting,
+`npm test` (Vitest): **529 tests** in 78 files. Maths tests cover pricing, the cutting list, nesting,
 panels, the importer, physical depth, the pipeline rules, and the image
 brief with its plan and elevation drawings. Screen tests (React Testing Library) cover the rate card, boards,
 Cabinet Designer, charges, the Cutting List, the quote's version list,
@@ -170,7 +173,12 @@ still checked by eye.
 
 ## Your to-dos before using this branch
 
-0. **From 29 Dec (§166–§169, onboarding):**
+0. **From 1 Jan (§170, Clients):**
+   - Re-run `supabase/schema.sql` (the AI service switches).
+   - Open **Clients**: existing businesses keep Help and pictures on;
+     switch on **Design agent** for your own business before using the
+     agent. New businesses start all off: switch on what each client gets.
+00. **From 29 Dec (§166–§169, onboarding):**
    - Supabase → Authentication → URL Configuration: **Site URL** = the
      live address (it was a preview copy); add live, preview and
      `http://localhost:5173` to **Redirect URLs** (DEPLOY.md).
@@ -186,7 +194,7 @@ still checked by eye.
      `insert into super_admins (user_id) select id from auth.users where email = '<you>';`).
    - Try it with a test sign-up: approve, sign in as them, walk the
      setup screen. Not yet seen in a browser.
-00. **From 18 Dec (§152–§165):**
+000. **From 18 Dec (§152–§165):**
    - Re-run `supabase/schema.sql` again (20 Dec: `projects.made_by_ai`). Earlier: surface patches, stool/chair types and
      library, `price_furniture`, `fit_rules`, the delete-customer guard).
    - Replace the catalogue: Catalogue → Cabinets → Bulk edit via Excel →
@@ -198,7 +206,7 @@ still checked by eye.
      change them).
    - For the agent: done 20 Dec (its own login, linked to `biz_default`,
      in `.env`). Still to do: connect Claude (agent/README.md).
-000. **From 23 Nov (§139–§151):**
+0000. **From 23 Nov (§139–§151):**
    - Re-run `supabase/schema.sql`. It adds appliance `appearance`,
      `render_prompts.send_colour_preview`, `standard_sizes`,
      `size_exception`, library tile sizes and the Wall Corner Unit. Saves

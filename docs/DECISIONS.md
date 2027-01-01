@@ -9644,3 +9644,59 @@ other falls back to the Site URL. DEPLOY.md now says to set both.
 after sign-up with its countdown, resend from the "not confirmed"
 sign-in, the reset resend, the messages). Not seen in a browser; the
 real emails are Supabase's.
+
+## §170 Clients page: AI services per business (1 Jan 2027)
+
+**Asked:** a dashboard to control each client's access: AI tokens and
+AI services, with three services switchable on or off per business:
+the conversational agent (the **Help assistant**), AI image generation
+(**Make image**) and the agentic kitchen generation (the **design
+agent**, §161–§165; the user confirmed this is what "agentic auto
+generation" meant). Asked and answered: new businesses start with
+**all three off**.
+
+**What:** a **Clients** page for the super admin only. One card per
+business: approval date, how many logins, whether setup is finished,
+three switches (saved the moment they're pressed; `role="switch"`), its
+usage against its limits with **Edit limits**, and **Images** (§136).
+The default limits and every business's limits moved here from Usage
+unchanged, so one page controls each client. Usage now shows everyone
+their own business's services (read-only) and usage; the super admin
+gets a link to Clients there.
+
+**Enforced by the database, not the page:**
+- `business_ai_services` (help, images, design_agent), RLS on and no
+  policies; read and written only through functions.
+- `usage_check` (the Worker's gate before every paid call, §132) now
+  refuses Help or an image when that switch is off, with a message that
+  names it ("…isn't turned on for your business. Ask the software
+  owner…"). The Worker already passes the reason through (429).
+- The design agent runs on the user's own machine, not the Worker, so
+  `agent/session.ts connect()` calls `my_ai_services` and refuses to
+  start when it's off. It fails closed, like the Worker: an unreadable
+  switch means no agent.
+- `admin_set_ai_services` checks `is_super_admin()` itself; the
+  isolation check (check 4) proves a business can't switch its own on.
+- The demo (§138) is always off, as before; its card has no switches.
+
+**All off for new businesses, without turning existing ones off:** no
+row = off, and `approve_new_business` writes an all-off row. The table
+is created and backfilled inside a "doesn't exist yet" test, so it runs
+once: businesses that existed then keep what they had (Help and pictures
+on; the agent, never offered, off). A re-run never turns anything on.
+The starter master (`biz_starter`) isn't a client and isn't listed.
+
+**Consequence:** the agent is now off for every business including
+`biz_default`, so it must be switched on on Clients before it's used
+(agent/README.md).
+
+**Tested:** against a local Postgres 14 with the auth/storage stand-ins:
+schema.sql loads and re-runs cleanly; `biz_default` backfilled Help and
+pictures on, agent off; a newly approved business is all off and
+`usage_check` refuses Help and images with the new messages; a
+non-admin can't switch; the owner switches Help on and only Help is
+then allowed; the overview lists the client with services, members,
+date and setup; the isolation check passes. Screen tests: the Clients
+page (switches, demo, images), the Usage page (own services,
+read-only). Not seen in a browser; the Worker and the agent weren't run
+against it.
