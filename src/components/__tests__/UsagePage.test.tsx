@@ -38,8 +38,8 @@ vi.mock('../../lib/usageAdmin', async (importOriginal) => {
         designName: 'Kitchen',
       },
     ]),
-    fetchMyAiServices: vi.fn(async () => ({ help: true, images: false, design_agent: false })),
-    saveAiServices: vi.fn(async (_id: string, patch: Record<string, boolean>) => ({ help: false, images: false, design_agent: false, ...patch })),
+    fetchMyAiServices: vi.fn(async () => ({ help: true, images: false, design_agent: false, self_check: false })),
+    saveAiServices: vi.fn(async (_id: string, patch: Record<string, boolean>) => ({ help: false, images: false, design_agent: false, self_check: false, ...patch })),
     fetchUsageOverview: vi.fn(async () => ({
       defaults: limits,
       businesses: [
@@ -49,11 +49,12 @@ vi.mock('../../lib/usageAdmin', async (importOriginal) => {
           own: null,
           limits,
           used: { images_day: 1, images_week: 1, images_month: 1, tokens_day: 0, tokens_week: 0, tokens_month: 0 },
-          services: { help: false, images: false, design_agent: false },
+          services: { help: false, images: false, design_agent: false, self_check: false },
           createdAt: '2026-12-29T10:00:00+05:30',
           isDemo: false,
           setupFinished: false,
           members: 2,
+          typicalTokens: { checked: 100000, quick: 20000 },
         },
         {
           id: 'demo',
@@ -61,11 +62,12 @@ vi.mock('../../lib/usageAdmin', async (importOriginal) => {
           own: null,
           limits,
           used: { images_day: 0, images_week: 0, images_month: 0, tokens_day: 0, tokens_week: 0, tokens_month: 0 },
-          services: { help: false, images: false, design_agent: false },
+          services: { help: false, images: false, design_agent: false, self_check: false },
           createdAt: null,
           isDemo: true,
           setupFinished: true,
           members: 1,
+          typicalTokens: { checked: 100000, quick: 20000 },
         },
       ],
     })),
@@ -92,6 +94,7 @@ describe('Usage page', () => {
     const help = await screen.findByText('Help assistant');
     expect(help.parentElement).toHaveTextContent('Help assistant On');
     expect(screen.getByText('AI pictures').parentElement).toHaveTextContent('AI pictures Off');
+    expect(screen.getByText('Self-checking pictures').parentElement).toHaveTextContent('Self-checking pictures Off');
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
@@ -113,13 +116,13 @@ describe('Clients page (§170)', () => {
     vi.mocked(saveAiServices).mockClear();
   });
 
-  it('lists each client with who it is, its limits, and three switches (the demo has none)', async () => {
+  it('lists each client with who it is, its limits, and four switches (the demo has none)', async () => {
     render(<ClientsPage />);
     const card = await screen.findByRole('article', { name: 'Sharma Kitchens' });
     expect(card).toHaveTextContent('Approved 29 Dec 2026 · 2 logins · Setup not finished');
     expect(screen.getByRole('heading', { name: 'Default limits' })).toBeTruthy();
     const group = screen.getByRole('group', { name: 'AI services for Sharma Kitchens' });
-    expect(within(group).getAllByRole('switch')).toHaveLength(3);
+    expect(within(group).getAllByRole('switch')).toHaveLength(4);
     for (const sw of within(group).getAllByRole('switch')) expect(sw).toHaveAttribute('aria-checked', 'false');
     expect(within(screen.getByRole('article', { name: 'Demo Kitchens' })).queryByRole('switch')).toBeNull();
     expect(screen.getByText(/AI services are always off here/)).toBeTruthy();
@@ -133,6 +136,32 @@ describe('Clients page (§170)', () => {
     expect(saveAiServices).toHaveBeenCalledWith('b1', { images: true });
     expect(within(group).getByRole('switch', { name: 'AI pictures' })).toHaveAttribute('aria-checked', 'true');
     expect(within(group).getByRole('switch', { name: 'Help assistant' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('Self-checking pictures: a fourth switch, under AI pictures, off, and it saves (§171)', async () => {
+    const user = userEvent.setup();
+    render(<ClientsPage />);
+    const group = await screen.findByRole('group', { name: 'AI services for Sharma Kitchens' });
+    const sw = within(group).getByRole('switch', { name: 'Self-checking pictures' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(sw).toHaveTextContent('Checks each picture against the design and improves it. Needs AI pictures on.');
+    expect(sw.className).toContain('sm:col-start-2');
+    await user.click(sw);
+    expect(saveAiServices).toHaveBeenCalledWith('b1', { self_check: true });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('says what each token limit means in pictures (§171)', async () => {
+    const user = userEvent.setup();
+    render(<ClientsPage />);
+    const card = await screen.findByRole('article', { name: 'Sharma Kitchens' });
+    // 500,000 a day and 8,000,000 a month; no weekly limit, so nothing there.
+    expect(within(card).getByText('about 5 checked pictures or 25 quick ones')).toBeTruthy();
+    expect(within(card).getByText('about 80 checked pictures or 400 quick ones')).toBeTruthy();
+    // While editing, it follows what's typed.
+    await user.click(within(card).getByRole('button', { name: 'Edit limits' }));
+    await user.type(within(card).getByRole('textbox', { name: 'Tokens per week' }), '3000000');
+    expect(within(card).getByText('about 30 checked pictures or 150 quick ones')).toBeTruthy();
   });
 
   it('opens a business’s images, with customer and design (§136)', async () => {

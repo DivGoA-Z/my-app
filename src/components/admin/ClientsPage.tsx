@@ -7,7 +7,8 @@
 // to be on the Usage page (§132, §136) and moved here unchanged, so one
 // page controls each client; Usage now shows a business its own numbers.
 // New businesses start with every service OFF (the owner's call, 1 Jan
-// 2027). Every call is a database function that checks is_super_admin()
+// 2027). §171 added a fourth, Self-checking pictures, under AI pictures,
+// and beside each token limit what it means in pictures. Every call is a database function that checks is_super_admin()
 // itself: the page being hidden from others is convenience, not the guard.
 
 import { useEffect, useState } from 'react';
@@ -19,6 +20,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { BusinessImages } from './BusinessImages';
 import { cn } from '@/lib/utils';
+import { tokenLimitInPictures, TYPICAL_TOKENS } from '../../lib/pictureCheck/limits';
 import {
   fetchUsageOverview,
   LIMIT_KEYS,
@@ -56,7 +58,28 @@ function fromDraft(d: Draft): Limits | { bad: LimitKey } {
   return out;
 }
 
-function LimitGrid({ draft, onChange, placeholders }: { draft: Draft; onChange: (d: Draft) => void; placeholders: Record<LimitKey, string> }) {
+type Typical = { checked: number; quick: number };
+
+// §171: a token limit in pictures, or nothing for no limit.
+function TokenMeaning({ limit, typical }: { limit: number | null; typical: Typical }) {
+  return <span className="text-[11px] leading-tight text-muted-foreground">{limit === null ? '' : tokenLimitInPictures(limit, typical)}</span>;
+}
+
+// `fallback`: what a blank field means (a business's default), for the
+// pictures line under the token fields.
+function LimitGrid({
+  draft,
+  onChange,
+  placeholders,
+  typical = TYPICAL_TOKENS,
+  fallback,
+}: {
+  draft: Draft;
+  onChange: (d: Draft) => void;
+  placeholders: Record<LimitKey, string>;
+  typical?: Typical;
+  fallback?: Limits;
+}) {
   return (
     <div className="grid grid-cols-[auto_repeat(3,minmax(0,1fr))] items-center gap-x-3 gap-y-2 text-[13px]">
       <span />
@@ -81,6 +104,11 @@ function LimitGrid({ draft, onChange, placeholders }: { draft: Draft; onChange: 
           ))}
         </div>
       ))}
+      <span />
+      {ROWS[1].keys.map((k) => {
+        const typed = parseLimit(draft[k]);
+        return <TokenMeaning key={k} limit={typed === undefined ? null : (typed ?? fallback?.[k] ?? null)} typical={typical} />;
+      })}
     </div>
   );
 }
@@ -169,7 +197,15 @@ function BusinessRow({ b, defaults, onSaved }: { b: BusinessUsage; defaults: Lim
       ) : (
         <div role="group" aria-label={`AI services for ${b.name}`} className="grid gap-2 sm:grid-cols-3">
           {AI_SERVICES.map((s) => (
-            <ServiceSwitch key={s.key} label={s.label} hint={s.hint} on={services[s.key]} busy={switching === s.key} onToggle={() => toggle(s.key)} />
+            <ServiceSwitch
+              key={s.key}
+              label={s.label}
+              hint={s.hint}
+              on={services[s.key]}
+              busy={switching === s.key}
+              onToggle={() => toggle(s.key)}
+              className={s.under ? 'sm:col-start-2' : undefined}
+            />
           ))}
         </div>
       )}
@@ -191,6 +227,10 @@ function BusinessRow({ b, defaults, onSaved }: { b: BusinessUsage; defaults: Lim
               ))}
             </div>
           ))}
+          <span />
+          {ROWS[1].keys.map((k) => (
+            <TokenMeaning key={k} limit={b.limits[k]} typical={b.typicalTokens} />
+          ))}
         </div>
         <Button
           variant="outline"
@@ -208,7 +248,7 @@ function BusinessRow({ b, defaults, onSaved }: { b: BusinessUsage; defaults: Lim
       </div>
       {editing && (
         <div className="flex flex-col gap-3 rounded-xl bg-secondary/60 p-3">
-          <LimitGrid draft={draft} onChange={setDraft} placeholders={placeholders} />
+          <LimitGrid draft={draft} onChange={setDraft} placeholders={placeholders} typical={b.typicalTokens} fallback={defaults} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={saving} onClick={() => save(draft)}>
               {saving ? 'Saving…' : 'Save limits'}
@@ -227,7 +267,21 @@ function BusinessRow({ b, defaults, onSaved }: { b: BusinessUsage; defaults: Lim
 
 // One service's on/off switch. A real switch (role="switch"), saved the
 // moment it's pressed: there's no Save for these.
-function ServiceSwitch({ label, hint, on, busy, onToggle }: { label: string; hint: string; on: boolean; busy: boolean; onToggle: () => void }) {
+function ServiceSwitch({
+  label,
+  hint,
+  on,
+  busy,
+  onToggle,
+  className,
+}: {
+  label: string;
+  hint: string;
+  on: boolean;
+  busy: boolean;
+  onToggle: () => void;
+  className?: string;
+}) {
   return (
     <button
       type="button"
@@ -238,7 +292,8 @@ function ServiceSwitch({ label, hint, on, busy, onToggle }: { label: string; hin
       onClick={onToggle}
       className={cn(
         'flex items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-60',
-        on ? 'border-primary/40 bg-accent' : 'border-border bg-card'
+        on ? 'border-primary/40 bg-accent' : 'border-border bg-card',
+        className
       )}
     >
       <span className={cn('mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors', on ? 'bg-primary' : 'bg-secondary')}>
@@ -318,7 +373,7 @@ function AllBusinesses() {
           <SectionCard
             Icon={Gauge}
             title="Default limits"
-            description="For every business without its own limits. Images = Make image; tokens = Help questions and images together (a Help question is ~7,500 tokens). Blank = no limit. Days, weeks (from Monday) and months are in India time."
+            description="For every business without its own limits. Images = Make image; tokens = Help questions and images together (a Help question is ~7,500 tokens; a checked picture ~100,000, a quick one ~20,000). Blank = no limit. Days, weeks (from Monday) and months are in India time."
           >
             <div className="flex flex-col gap-3">
               <LimitGrid draft={draft} onChange={setDefaultsDraft} placeholders={Object.fromEntries(LIMIT_KEYS.map((k) => [k, 'no limit'])) as Record<LimitKey, string>} />

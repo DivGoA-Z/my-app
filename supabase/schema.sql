@@ -2266,6 +2266,9 @@ begin
   end if;
 end $$;
 alter table public.business_ai_services enable row level security;
+-- §171: self-checking pictures (docs/SELF_CHECKING_PICTURES_SPEC.md).
+-- Off for every business, existing and new; it works only with images on.
+alter table public.business_ai_services add column if not exists self_check boolean not null default false;
 
 -- Internal: one business's switches, all false without a row.
 create or replace function public.ai_services_for(p_business text)
@@ -2278,7 +2281,8 @@ as $$
   select jsonb_build_object(
     'help', coalesce((select help from public.business_ai_services where business_id = p_business), false),
     'images', coalesce((select images from public.business_ai_services where business_id = p_business), false),
-    'design_agent', coalesce((select design_agent from public.business_ai_services where business_id = p_business), false)
+    'design_agent', coalesce((select design_agent from public.business_ai_services where business_id = p_business), false),
+    'self_check', coalesce((select self_check from public.business_ai_services where business_id = p_business), false)
   );
 $$;
 
@@ -2292,6 +2296,8 @@ create table if not exists public.ai_usage_events (
   model text,
   created_at timestamptz not null default now()
 );
+-- §171: the self-checking picture job a call belonged to (render_jobs).
+alter table public.ai_usage_events add column if not exists job_id text;
 create index if not exists ai_usage_events_business_time on public.ai_usage_events (business_id, created_at);
 alter table public.ai_usage_events enable row level security;
 drop policy if exists "Business can read own ai_usage_events" on public.ai_usage_events;
@@ -2426,6 +2432,11 @@ begin
         'status', public.usage_status_for(b.id),
         -- §170, the Clients page: switches and who the client is.
         'services', public.ai_services_for(b.id),
+        -- §171: what one picture of each choice typically uses, so the
+        -- page can say what a token limit means in pictures.
+        'typicalTokens', jsonb_build_object(
+          'checked', public.render_job_typical_tokens(b.id, 'checked'),
+          'quick', public.render_job_typical_tokens(b.id, 'quick')),
         'createdAt', b.created_at,
         'isDemo', b.is_demo,
         'setupFinished', b.setup_finished_at is not null,
@@ -2524,7 +2535,8 @@ begin
 end $$;
 
 -- §170: switch a client's AI services. p_services: {help, images,
--- design_agent}, each true/false; a key left out keeps its value.
+-- design_agent, self_check (§171)}, each true/false; a key left out keeps
+-- its value.
 create or replace function public.admin_set_ai_services(p_business text, p_services jsonb)
 returns jsonb
 language plpgsql
@@ -2539,16 +2551,18 @@ begin
     raise exception 'No business with id %.', p_business;
   end if;
   cur := public.ai_services_for(p_business);
-  insert into public.business_ai_services as s (business_id, help, images, design_agent, updated_at)
+  insert into public.business_ai_services as s (business_id, help, images, design_agent, self_check, updated_at)
   values (
     p_business,
     coalesce((p_services->>'help')::boolean, (cur->>'help')::boolean),
     coalesce((p_services->>'images')::boolean, (cur->>'images')::boolean),
     coalesce((p_services->>'design_agent')::boolean, (cur->>'design_agent')::boolean),
+    coalesce((p_services->>'self_check')::boolean, (cur->>'self_check')::boolean),
     now()
   )
   on conflict (business_id) do update set
-    help = excluded.help, images = excluded.images, design_agent = excluded.design_agent, updated_at = now();
+    help = excluded.help, images = excluded.images, design_agent = excluded.design_agent,
+    self_check = excluded.self_check, updated_at = now();
   return public.ai_services_for(p_business);
 end $$;
 
@@ -2567,7 +2581,7 @@ declare
 begin
   if b is null then raise exception 'No business for this account'; end if;
   if exists (select 1 from public.businesses where id = b and is_demo) then
-    return jsonb_build_object('help', false, 'images', false, 'design_agent', false);
+    return jsonb_build_object('help', false, 'images', false, 'design_agent', false, 'self_check', false);
   end if;
   return public.ai_services_for(b);
 end $$;
@@ -2637,6 +2651,303 @@ drop policy if exists "Members delete renders" on storage.objects;
 create policy "Members delete renders"
 on storage.objects for delete
 using (bucket_id = 'renders' and (storage.foldername(name))[1] = public.current_business_id_for_write());
+
+-- ============================================================
+-- SELF-CHECKING PICTURES: JOBS (§171)
+-- ============================================================
+-- docs/SELF_CHECKING_PICTURES_SPEC.md, Step 1. One row per press of Make
+-- image with Self-checking pictures on: a checked picture (two starting
+-- pictures, inspectors, up to two turns of repairs) or a quick one (one
+-- picture, no checks). The browser drives the job; the database guards
+-- what it may spend:
+--   * render_job_start claims the job's ONE picture from the picture
+--     limit, and refuses unless the business has at least one picture and
+--     the typical tokens for that choice left, in every period. Both under
+--     one lock, so two presses can't both squeeze through.
+--   * render_job_claim is called (by the Worker, as the user) before every
+--     AI call: at most 5 picture calls and 12 inspector calls for a checked
+--     job, 1 and 0 for a quick one, all within 6 minutes of the start.
+--     That caps a job at about ₹65 (Step 0 measured ₹23-52 a press).
+--   * A started job always finishes: claims never look at the token
+--     limit, so a job that starts within it may end over it, and the NEXT
+--     press is what gets refused. The per-job caps bound how far over.
+--   * render_job_record logs what each call really used: into the
+--     business's ONE token limit (ai_usage_events, kind 'image', 0 images)
+--     and onto the job. It never refuses on counts, so a caller can only
+--     add usage, never hide it.
+-- RLS: members read their own business's jobs. No write policies: every
+-- write is one of the functions below, or the browser could reset its own
+-- counters.
+
+create table if not exists public.render_jobs (
+  id text primary key,
+  business_id text not null references public.businesses(id) on delete cascade,
+  project_id text,
+  layout_id text not null,
+  created_by uuid default auth.uid(),
+  created_at timestamptz not null default now(),
+  mode text not null check (mode in ('checked', 'quick')),
+  status text not null default 'running' check (status in ('running', 'done', 'interrupted', 'failed')),
+  finished_at timestamptz,
+  -- Claimed calls (the caps count these) and what they used.
+  picture_calls int not null default 0,
+  inspector_calls int not null default 0,
+  calls jsonb not null default '[]',   -- [{kind, model, tokens, seconds, at}]
+  tokens bigint not null default 0,
+  -- Written by the browser as the job runs (render_job_update).
+  checklist jsonb,
+  checks jsonb not null default '[]',     -- each inspector answer
+  decisions jsonb not null default '[]',  -- done / patch / relight / redo, in order
+  kept jsonb,                             -- which picture and which areas were kept
+  known_problems jsonb,                   -- the Known problems used (Step 3)
+  feedback jsonb                          -- "Something's wrong" (Step 9)
+);
+create index if not exists render_jobs_business_time on public.render_jobs (business_id, created_at desc);
+alter table public.render_jobs enable row level security;
+drop policy if exists "Business can read own render_jobs" on public.render_jobs;
+create policy "Business can read own render_jobs" on public.render_jobs
+  for select using (business_id = public.current_business_id());
+
+-- Each picture of a job. is_final defaults true, so every picture made
+-- before §171 (and every quick one) stays as it is.
+alter table public.design_renders add column if not exists job_id text;
+alter table public.design_renders add column if not exists attempt text
+  check (attempt in ('start-a', 'start-b', 'turn-1', 'turn-2', 'turn-2-light'));
+alter table public.design_renders add column if not exists check_status text
+  check (check_status in ('matches', 'has_faults', 'not_checked'));
+alter table public.design_renders add column if not exists is_final boolean not null default true;
+
+-- The limits. src/lib/pictureCheck/limits.ts holds the same numbers for
+-- the app's own sums (pictures left); these are the ones that hold.
+-- Typical tokens from Step 0 (docs/PICTURE_CHECK_SPIKE.md): a checked
+-- picture used 71k-142k, a quick one 17k-22k.
+create or replace function public.render_job_caps(p_mode text)
+returns jsonb
+language sql
+immutable
+as $$
+  select case p_mode
+    when 'checked' then '{"picture": 5, "inspector": 12, "minutes": 6, "typicalTokens": 100000}'::jsonb
+    else '{"picture": 1, "inspector": 0, "minutes": 6, "typicalTokens": 20000}'::jsonb
+  end;
+$$;
+
+-- Internal: what one job of this choice typically uses in this business.
+-- The average of its last 20 finished jobs; with fewer than 5, the
+-- starting figure above.
+create or replace function public.render_job_typical_tokens(p_business text, p_mode text)
+returns bigint
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with last as (
+    select tokens from public.render_jobs
+    where business_id = p_business and mode = p_mode and status = 'done'
+    order by created_at desc limit 20
+  )
+  select case when (select count(*) from last) >= 5
+    then (select round(avg(tokens))::bigint from last)
+    else (public.render_job_caps(p_mode)->>'typicalTokens')::bigint end;
+$$;
+
+-- Starts a job: {allowed, reason?, job?, typicalTokens}. p_id is made by
+-- the app (ids are text, made client-side).
+create or replace function public.render_job_start(p_id text, p_mode text, p_project text, p_layout text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  b text := public.current_business_id_for_write();
+  svc jsonb;
+  s jsonb;
+  typical bigint;
+  w text;
+  label text;
+  lim bigint;
+begin
+  if p_mode not in ('checked', 'quick') then raise exception 'Unknown picture choice %', p_mode; end if;
+  if b is null then
+    if exists (select 1 from public.businesses where id = public.current_business_id() and is_demo) then
+      return jsonb_build_object('allowed', false, 'reason', 'AI features are turned off on this demo account.');
+    end if;
+    return jsonb_build_object('allowed', false, 'reason', 'Your account isn’t linked to a business yet.');
+  end if;
+  svc := public.ai_services_for(b);
+  if not (svc->>'images')::boolean then
+    return jsonb_build_object('allowed', false, 'reason', 'AI pictures aren’t turned on for your business. Ask the software owner to turn them on.');
+  end if;
+  if not (svc->>'self_check')::boolean then
+    return jsonb_build_object('allowed', false, 'reason', 'Self-checking pictures aren’t turned on for your business.');
+  end if;
+  -- One start at a time per business, so the check and the claim agree.
+  perform pg_advisory_xact_lock(hashtext('render_job_start:' || b));
+  typical := public.render_job_typical_tokens(b, p_mode);
+  s := public.usage_status_for(b);
+  foreach w in array array['day', 'week', 'month'] loop
+    label := case w when 'day' then 'today' when 'week' then 'this week' else 'this month' end;
+    lim := (s->'limits'->>('images_per_' || w))::bigint;
+    if lim is not null and (s->'used'->>('images_' || w))::bigint >= lim then
+      return jsonb_build_object('allowed', false, 'reason',
+        format('Your business has made all %s images allowed %s. Ask the software owner to raise the limit.', lim, label));
+    end if;
+    lim := (s->'limits'->>('tokens_per_' || w))::bigint;
+    if lim is not null and (s->'used'->>('tokens_' || w))::bigint + typical > lim then
+      return jsonb_build_object('allowed', false, 'reason',
+        case p_mode when 'checked'
+          then format('Not enough left for a checked picture %s. You can make a quick picture, or ask us for more.', label)
+          else format('Your business has used its AI allowance for %s. Ask the software owner to raise the limit.', label) end);
+    end if;
+  end loop;
+  insert into public.render_jobs (id, business_id, project_id, layout_id, mode)
+    values (p_id, b, p_project, p_layout, p_mode);
+  -- The job's one picture in the picture limit, whatever it takes to make.
+  insert into public.ai_usage_events (business_id, user_id, kind, images, tokens, model, job_id)
+    values (b, auth.uid(), 'image', 1, 0, 'render-job:' || p_mode, p_id);
+  return jsonb_build_object('allowed', true, 'job', p_id, 'typicalTokens', typical);
+end $$;
+
+-- Internal: the caller's own running job, locked, or an error.
+create or replace function public.render_job_mine(p_job text)
+returns public.render_jobs
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  j public.render_jobs;
+begin
+  select * into j from public.render_jobs
+    where id = p_job and business_id = public.current_business_id_for_write() and created_by = auth.uid()
+    for update;
+  if not found then raise exception 'No such picture job'; end if;
+  return j;
+end $$;
+
+-- Before each AI call of a job: {allowed, reason?}. p_kind: 'picture'
+-- (a starting picture or a repair) or 'inspector'. Fails closed: anything
+-- unexpected refuses.
+create or replace function public.render_job_claim(p_job text, p_kind text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  j public.render_jobs := public.render_job_mine(p_job);
+  caps jsonb := public.render_job_caps(j.mode);
+  svc jsonb := public.ai_services_for(j.business_id);
+begin
+  if p_kind not in ('picture', 'inspector') then raise exception 'Unknown call kind %', p_kind; end if;
+  if j.status <> 'running' then
+    return jsonb_build_object('allowed', false, 'reason', 'This picture job has already finished.');
+  end if;
+  if now() > j.created_at + make_interval(mins => (caps->>'minutes')::int) then
+    update public.render_jobs set status = 'interrupted', finished_at = now() where id = j.id;
+    return jsonb_build_object('allowed', false, 'reason', 'This picture job ran out of time.');
+  end if;
+  -- The owner's switches still apply mid-job: switching off stops it.
+  if not (svc->>'images')::boolean or not (svc->>'self_check')::boolean then
+    return jsonb_build_object('allowed', false, 'reason', 'Self-checking pictures were turned off for your business.');
+  end if;
+  if p_kind = 'picture' and j.picture_calls >= (caps->>'picture')::int
+     or p_kind = 'inspector' and j.inspector_calls >= (caps->>'inspector')::int then
+    return jsonb_build_object('allowed', false, 'reason', format('This picture job has used all its %s calls.', p_kind));
+  end if;
+  update public.render_jobs set
+    picture_calls = picture_calls + (p_kind = 'picture')::int,
+    inspector_calls = inspector_calls + (p_kind = 'inspector')::int
+  where id = j.id;
+  return jsonb_build_object('allowed', true);
+end $$;
+
+-- After each AI call: what it used. Into the business's token limit and
+-- onto the job. Allowed after the job has finished or run out of time,
+-- because a call claimed in time can come back late, and what it cost
+-- must still count.
+create or replace function public.render_job_record(p_job text, p_kind text, p_tokens bigint, p_seconds numeric, p_model text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  j public.render_jobs;
+begin
+  if p_kind not in ('picture', 'inspector') then raise exception 'Unknown call kind %', p_kind; end if;
+  if p_tokens < 0 or p_tokens > 5000000 or p_seconds < 0 or p_seconds > 3600 then raise exception 'Usage out of range'; end if;
+  select * into j from public.render_jobs
+    where id = p_job and business_id = public.current_business_id_for_write() and created_by = auth.uid()
+    for update;
+  if not found then raise exception 'No such picture job'; end if;
+  update public.render_jobs set
+    tokens = tokens + p_tokens,
+    calls = calls || jsonb_build_array(jsonb_build_object(
+      'kind', p_kind, 'model', left(p_model, 120), 'tokens', p_tokens, 'seconds', p_seconds, 'at', now()))
+  where id = j.id;
+  insert into public.ai_usage_events (business_id, user_id, kind, images, tokens, model, job_id)
+    values (j.business_id, auth.uid(), 'image', 0, p_tokens, left(p_model, 120), j.id);
+end $$;
+
+-- The browser's record of the job as it runs: only these keys, each
+-- replaced whole. Not the counters, the caps or the status.
+create or replace function public.render_job_update(p_job text, p_patch jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  j public.render_jobs := public.render_job_mine(p_job);
+  k text;
+begin
+  for k in select jsonb_object_keys(p_patch) loop
+    if k not in ('checklist', 'checks', 'decisions', 'kept', 'known_problems', 'feedback') then
+      raise exception 'Can''t change % on a picture job', k;
+    end if;
+  end loop;
+  if octet_length(p_patch::text) > 500000 then raise exception 'Too much to save on a picture job'; end if;
+  update public.render_jobs set
+    checklist = case when p_patch ? 'checklist' then p_patch->'checklist' else checklist end,
+    checks = case when p_patch ? 'checks' then coalesce(p_patch->'checks', '[]') else checks end,
+    decisions = case when p_patch ? 'decisions' then coalesce(p_patch->'decisions', '[]') else decisions end,
+    kept = case when p_patch ? 'kept' then p_patch->'kept' else kept end,
+    known_problems = case when p_patch ? 'known_problems' then p_patch->'known_problems' else known_problems end,
+    feedback = case when p_patch ? 'feedback' then p_patch->'feedback' else feedback end
+  where id = j.id;
+end $$;
+
+-- Ends a running job: 'done', 'failed' or 'interrupted'.
+create or replace function public.render_job_finish(p_job text, p_status text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  j public.render_jobs := public.render_job_mine(p_job);
+begin
+  if p_status not in ('done', 'failed', 'interrupted') then raise exception 'Unknown job status %', p_status; end if;
+  if j.status <> 'running' then return; end if;
+  update public.render_jobs set status = p_status, finished_at = now() where id = j.id;
+end $$;
+
+revoke execute on function public.render_job_typical_tokens(text, text) from public, anon, authenticated;
+revoke execute on function public.render_job_mine(text) from public, anon, authenticated;
+revoke execute on function public.render_job_start(text, text, text, text) from public, anon;
+revoke execute on function public.render_job_claim(text, text) from public, anon;
+revoke execute on function public.render_job_record(text, text, bigint, numeric, text) from public, anon;
+revoke execute on function public.render_job_update(text, jsonb) from public, anon;
+revoke execute on function public.render_job_finish(text, text) from public, anon;
+grant execute on function public.render_job_caps(text) to authenticated;
+grant execute on function public.render_job_start(text, text, text, text) to authenticated;
+grant execute on function public.render_job_claim(text, text) to authenticated;
+grant execute on function public.render_job_record(text, text, bigint, numeric, text) to authenticated;
+grant execute on function public.render_job_update(text, jsonb) to authenticated;
+grant execute on function public.render_job_finish(text, text) to authenticated;
 
 -- ============================================================
 -- IMAGE PROMPTS (§137)

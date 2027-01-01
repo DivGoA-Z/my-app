@@ -6,6 +6,7 @@
 // itself; the page being hidden from others is convenience, not the guard.
 
 import { supabase } from './Supabaseclient';
+import { TYPICAL_TOKENS } from './pictureCheck/limits';
 
 export const LIMIT_KEYS = ['images_per_day', 'images_per_week', 'images_per_month', 'tokens_per_day', 'tokens_per_week', 'tokens_per_month'] as const;
 export type LimitKey = (typeof LIMIT_KEYS)[number];
@@ -36,15 +37,24 @@ export interface BusinessUsage {
   isDemo: boolean;
   setupFinished: boolean;
   members: number;
+  // §171: what one checked or quick picture typically uses here, so a
+  // token limit can be read in pictures. The starting figures until the
+  // database sends its own.
+  typicalTokens: { checked: number; quick: number };
 }
 
 // §170: the AI services a business (client) may use, each switched by the
 // software owner. The database enforces them (usage_check for Help and
-// pictures; the design agent checks my_ai_services when it signs in).
+// pictures; the design agent checks my_ai_services when it signs in;
+// render_job_start and render_job_claim for self-checking pictures).
+// `under: true` = shown in the column under the one before it in a
+// three-column grid: Self-checking pictures sits under AI pictures, which
+// it needs (§171).
 export const AI_SERVICES = [
-  { key: 'help', label: 'Help assistant', hint: 'The ? button: answers questions about the app' },
-  { key: 'images', label: 'AI pictures', hint: 'Make image in 3D: photo-realistic pictures of a design' },
-  { key: 'design_agent', label: 'Design agent', hint: 'Designs a whole kitchen from a brief (in development)' },
+  { key: 'help', label: 'Help assistant', hint: 'The ? button: answers questions about the app', under: false },
+  { key: 'images', label: 'AI pictures', hint: 'Make image in 3D: photo-realistic pictures of a design', under: false },
+  { key: 'design_agent', label: 'Design agent', hint: 'Designs a whole kitchen from a brief (in development)', under: false },
+  { key: 'self_check', label: 'Self-checking pictures', hint: 'Checks each picture against the design and improves it. Needs AI pictures on.', under: true },
 ] as const;
 export type AiServiceKey = (typeof AI_SERVICES)[number]['key'];
 export type AiServices = Record<AiServiceKey, boolean>;
@@ -53,6 +63,7 @@ export const pickServices = (o: Partial<AiServices> | null | undefined): AiServi
   help: o?.help === true,
   images: o?.images === true,
   design_agent: o?.design_agent === true,
+  self_check: o?.self_check === true,
 });
 
 export interface UsageOverview {
@@ -78,6 +89,7 @@ export async function fetchUsageOverview(): Promise<UsageOverview> {
       isDemo?: boolean;
       setupFinished?: boolean;
       members?: number;
+      typicalTokens?: { checked?: number; quick?: number };
     }[];
   };
   return {
@@ -93,6 +105,10 @@ export async function fetchUsageOverview(): Promise<UsageOverview> {
       isDemo: b.isDemo === true,
       setupFinished: b.setupFinished !== false,
       members: b.members ?? 0,
+      typicalTokens: {
+        checked: b.typicalTokens?.checked || TYPICAL_TOKENS.checked,
+        quick: b.typicalTokens?.quick || TYPICAL_TOKENS.quick,
+      },
     })),
   };
 }

@@ -21,6 +21,8 @@
 --   6. "Go back to my default" restores an edited price and a deleted item,
 --      and keeps an item added since;
 --   7. a sign-up still waiting for approval sees and writes nothing.
+--   (2 and 3 include self-checking picture jobs, §171: A can't read B's
+--   jobs or spend on them.)
 --
 -- Success: the editor's result shows one row, "ALL ISOLATION CHECKS
 -- PASSED". Any failure stops with a red error naming the check. (The
@@ -64,6 +66,9 @@ begin
   -- One customer each, for the read checks.
   insert into public.projects (id, client_name, phone, address, locality, business_id)
     values ('iso-proj-a', 'Customer of A', '1', 'x', 'x', a), ('iso-proj-b', 'Customer of B', '2', 'x', 'x', b);
+  -- §171: a running picture job in B, made by B.
+  insert into public.render_jobs (id, business_id, layout_id, mode, created_by)
+    values ('iso-job-b', b, 'iso-layout-b', 'checked', '00000000-0000-4000-8000-00000000000b');
   raise notice '1. Approval: separate businesses, starter copied, default saved. OK';
 end $$;
 
@@ -81,7 +86,7 @@ begin
 
   -- 2. Reads
   assert (select count(*) from public.projects) = 1 and exists (select 1 from public.projects where id = 'iso-proj-a'), '2: A sees only its own customer';
-  foreach t in array public.catalog_tables() || array['rate_cards', 'construction_settings', 'quotes', 'layouts'] loop
+  foreach t in array public.catalog_tables() || array['rate_cards', 'construction_settings', 'quotes', 'layouts', 'render_jobs'] loop
     execute format('select count(*) from public.%I where business_id <> %L', t, a) into n;
     assert n = 0, format('2: A sees another business''s rows in %s', t);
   end loop;
@@ -103,6 +108,19 @@ begin
   begin
     insert into public.catalog_defaults (business_id, table_name, item_id, row) values (b, 'handles', 'x', '{}');
     raise exception '3: A wrote into B''s default';
+  exception when insufficient_privilege then null; end;
+  -- §171: A can't spend on, change or end B's picture job.
+  begin
+    perform public.render_job_claim('iso-job-b', 'picture');
+    raise exception '3: A claimed a call on B''s picture job';
+  exception when raise_exception then if sqlerrm <> 'No such picture job' then raise; end if; end;
+  begin
+    perform public.render_job_update('iso-job-b', '{"decisions": []}');
+    raise exception '3: A changed B''s picture job';
+  exception when raise_exception then if sqlerrm <> 'No such picture job' then raise; end if; end;
+  begin
+    insert into public.render_jobs (id, business_id, layout_id, mode) values ('iso-job-sneak', a, 'x', 'quick');
+    raise exception '3: A wrote a picture job directly';
   exception when insufficient_privilege then null; end;
   raise notice '3. Writes into B: refused. OK';
 

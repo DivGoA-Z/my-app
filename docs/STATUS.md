@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 1 Jan 2027 (§152–§170 added; earlier sections not
+**Last updated:** 1 Jan 2027 (§152–§171 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -121,6 +121,12 @@ re-checked). Everything is on `main`.
 - **Clients** page (§170, super admin): per business, switches for Help
   assistant, AI pictures and Design agent (enforced by the database;
   new businesses all off), plus its limits, usage and AI images.
+- **Self-checking pictures** (§171, in progress,
+  `docs/SELF_CHECKING_PICTURES_SPEC.md`): Step 0 measured (all six AI
+  calls work; ₹23–52 a checked press, `docs/PICTURE_CHECK_SPIKE.md`).
+  Step 1 built: a fourth Clients switch (off for all) and `render_jobs`,
+  whose calls the database caps per job. Nothing uses it yet; Step 2 is
+  next.
 - **Setup screen** (§167) on a new business's first sign-in: business
   details → main rates (board per sheet) → catalogue → fitting a wall →
   done. Skippable; comes back until finished; existing businesses never
@@ -173,6 +179,12 @@ still checked by eye.
 
 ## Your to-dos before using this branch
 
+0. **From 1 Jan, later (§171, self-checking pictures, Step 1):**
+   - Re-run `supabase/schema.sql` (the switch and `render_jobs`).
+   - Run `supabase/render_jobs_check.sql` and `supabase/isolation_check.sql`
+     in the real Supabase; each should end with its "PASSED" row.
+   - Leave **Self-checking pictures** off on Clients until the trial
+     (Step 10).
 0. **From 1 Jan (§170, Clients):**
    - Re-run `supabase/schema.sql` (the AI service switches).
    - Open **Clients**: existing businesses keep Help and pictures on;

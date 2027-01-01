@@ -37,7 +37,9 @@ to a super admin; if it's missing, add yourself once in the SQL editor:
 **Then switch on its AI services (§170):** a new business starts with
 every AI service off. Open **Clients** in the menu, find the business and
 switch on **Help assistant**, **AI pictures** and, if it's theirs to
-use, **Design agent**. Each switch saves as you press it.
+use, **Design agent**. Each switch saves as you press it. Leave
+**Self-checking pictures** off: it's still being built (§171), and goes
+on one business at a time after its trial.
 
 The SQL below still works, and is what to use if the page can't.
 

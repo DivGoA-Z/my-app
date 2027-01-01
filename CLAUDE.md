@@ -138,7 +138,10 @@ no error).
   editor) does, with a copy of the master starter catalogue. The one
   exception is a super admin's **Sign-ups** page (§166), through
   `admin_approve_signup`, which checks `is_super_admin()` itself;
-  `isolation_check.sql` check 4 proves others are refused. Storage
+  `isolation_check.sql` check 4 proves others are refused.
+  `render_jobs` (§171) has NO write policies: every write is a
+  `render_job_*` function, so the browser can't reset its call counters
+  (`supabase/render_jobs_check.sql` proves the caps). Storage
   buckets allow public read; writes go only into `<business_id>/...`,
   the business's own folder. Pass the business id into every upload
   path.
@@ -250,6 +253,9 @@ Obligations, not suggestions:
 - `docs/SUPABASE_SETUP.md`, `docs/SETUP_NEW_MACHINE.md`: environment.
 - `docs/PROJECT_INSTRUCTIONS.md`: instructions for the separate Claude
   Project; versioned here.
+- `docs/SELF_CHECKING_PICTURES_SPEC.md`: the owner's spec for
+  self-checking AI pictures, built one step at a time (§171);
+  `docs/PICTURE_CHECK_SPIKE.md` holds Step 0's measured times and costs.
 - `docs/PROJECT_CONTEXT_AGENT_READINESS.md`: the Project's context for
   planning what comes before automated kitchen generation (1 Jan 2027);
   refresh it when the agent or production state changes.

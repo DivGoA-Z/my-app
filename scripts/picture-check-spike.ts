@@ -211,8 +211,13 @@ if (m.ok && maskImg) {
     let outside = 0, outsideN = 0, inside = 0, insideN = 0;
     for (let i = 0; i < x.length; i++) {
       const d = Math.abs(x[i] - y[i]);
-      if (k[i] > 127) (inside += d), insideN++;
-      else (outside += d), outsideN++;
+      if (k[i] > 127) {
+        inside += d;
+        insideN++;
+      } else {
+        outside += d;
+        outsideN++;
+      }
     }
     note += `; average change outside the mask ${(outside / outsideN).toFixed(1)}/255, inside ${(inside / insideN).toFixed(1)}/255`;
   }

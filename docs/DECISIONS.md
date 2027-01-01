@@ -9700,3 +9700,101 @@ date and setup; the isolation check passes. Screen tests: the Clients
 page (switches, demo, images), the Usage page (own services,
 read-only). Not seen in a browser; the Worker and the agent weren't run
 against it.
+
+## §171 Self-checking pictures, Step 1: the switch and the job record (1 Jan 2027)
+
+**Asked:** build `docs/SELF_CHECKING_PICTURES_SPEC.md` (the owner's spec,
+version 5), one step at a time. Step 0, the measurements, is in
+`docs/PICTURE_CHECK_SPIKE.md`: all six Gemini calls worked; a checked
+press costs about ₹23 (no repairs) to ₹52 (two turns and a relight), a
+quick one ₹7–9.
+
+**What Step 1 adds:** the feature's switch and its spending guard. Nothing
+a business sees changes: the switch is off for everyone, and a job can
+only start with it on.
+
+- **The switch:** `business_ai_services.self_check`, added with default
+  false, so every business, existing and new, is off. It's the fourth
+  switch on Clients, "Self-checking pictures", placed under AI pictures
+  because it only works with pictures on: both must be on to start or
+  continue a job.
+- **`render_jobs`:** one row per press: mode (`checked` / `quick`), status,
+  the calls claimed and what each used, and the browser's own record
+  (checklist, checks, decisions, what was kept, the Known problems used,
+  feedback). `design_renders` gains `job_id`, `attempt`, `check_status` and
+  `is_final` (default true, so every earlier picture is unaffected).
+
+**Why the writes are functions, not policies:** the browser drives the
+job, but if it could update its own row it could reset its call counters.
+So RLS gives members read access to their own business's jobs and no
+write policy at all. Every write is a SECURITY DEFINER function that acts
+only on the caller's own job (`created_by = auth.uid()`, in their own,
+non-demo business):
+
+- `render_job_start`:
+  - claims the press's ONE picture in the picture limit;
+  - refuses unless there's a picture left and the typical tokens for that
+    choice left, in every period;
+  - holds a per-business advisory lock while it does, so two presses can't
+    both squeeze through the same gap.
+- `render_job_claim`, before each AI call (the Worker will call it, as the
+  user):
+  - a checked job: at most 5 picture and 12 inspector calls;
+  - a quick job: 1 and 0;
+  - all within 6 minutes.
+
+  It fails closed, and switching the service off stops a running job.
+- `render_job_record`:
+  - what each call really used, into the business's one token limit
+    (`ai_usage_events`, kind `image`, 0 images, with the new `job_id`) and
+    onto the job;
+  - it never refuses on counts, so a caller can only add usage, never hide
+    it;
+  - it accepts a call that comes back after the 6 minutes, because what
+    that call cost still has to count.
+- `render_job_update`: only the browser's keys; anything else is refused by
+  name. `render_job_finish`: ends a running job.
+
+**"A started job always finishes":** claims never look at the token limit.
+A job that starts within it can end over it, and the next press is what
+gets refused. The per-job caps bound how far over: 5 pictures and 12
+checks is about ₹65 at Step 0's prices.
+
+**Typical tokens** (what a start must have left, and what Clients uses to
+say "about 30 checked pictures or 150 quick ones" beside each token
+limit):
+- the average of the business's last 20 finished jobs of that choice;
+- with fewer than 5, the starting figures: **100,000 checked** (Step 0:
+  71k–142k) and **20,000 quick** (the spec guessed 13,000; Step 0 measured
+  17k–22k).
+
+The numbers live in the database (`render_job_caps`, which enforces them)
+and in `src/lib/pictureCheck/limits.ts` (for the app's sums). A test reads
+`schema.sql` and fails if the two differ.
+
+**Not in this step:**
+- The Worker doesn't call these functions yet (Steps 5 and 7), and no job
+  can start until the owner switches a business on.
+- Refunding the picture of a job that made no picture ("Nothing was used
+  from your limit", Step 7) belongs with Step 7.
+- Marking a job left `running` as `interrupted` happens lazily, on its next
+  claim; Step 7 also shows such a picture as "Not checked".
+
+**Tested:**
+- **Local Postgres 14** (with the auth and storage stand-ins):
+  - `schema.sql` loads and re-runs cleanly;
+  - `isolation_check.sql` passes, now including jobs (A can't read B's
+    jobs, claim on them, change them, or write a job directly);
+  - the new `supabase/render_jobs_check.sql` passes. It checks: off by
+    default; the 6th picture call and the 13th inspector call refused; a
+    quick job's inspector call refused; a job that started within 150,000
+    tokens recording 160,000 and the next press refused ("Not enough left
+    for a checked picture today…") while a quick one fits when there's
+    room for it; one press = one picture; counters and status unchangeable
+    from the browser; no new calls after 6 minutes, with late usage still
+    counted.
+  - Loosening the cap to 6 made the check fail, as it should.
+- **Screen tests:** the fourth switch (off, under AI pictures, saves
+  `{self_check: true}`); the pictures line for a token limit, including
+  while editing; the business's read-only list.
+- **Not done:** not seen in a browser, and not run in the real Supabase.

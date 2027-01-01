@@ -26,7 +26,7 @@ export function YourAiServices() {
     <SectionCard Icon={Sparkles} title="AI services" description="What your business can use. To turn one on or off, ask the software owner.">
       <ul className="grid gap-2 sm:grid-cols-3">
         {AI_SERVICES.map((s) => (
-          <li key={s.key} className="flex flex-col rounded-xl border border-border px-3 py-2.5">
+          <li key={s.key} className={cn('flex flex-col rounded-xl border border-border px-3 py-2.5', s.under && 'sm:col-start-2')}>
             <span className="text-[14px] font-semibold">
               {s.label}{' '}
               <span className={cn('text-[12px] font-semibold', services[s.key] ? 'text-primary' : 'text-muted-foreground')}>{services[s.key] ? 'On' : 'Off'}</span>
