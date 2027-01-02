@@ -71,6 +71,7 @@ describe('a checked picture', () => {
     deps.record = async (p) => void patches.push(p);
     expect(await run(runCheckedJob(deps))).toMatchObject({ ok: true, render: { id: 'r-start-b' }, status: 'matches' });
     expect(patches[0].decisions).toMatchObject([{ errors: ['start-a: Blocked (SAFETY).'], late: [] }]);
+    expect(((await run(runCheckedJob(world({ 'start-a': null, 'start-b': 30_000 }, {}).deps))) as { reasons: string[] }).reasons).toEqual(['Not made: start-a: Blocked (SAFETY).']);
   });
   it('a check that didn’t finish: "Not checked", and never beats a checked one', async () => {
     const a = world({}, { 'start-a': 'fails', 'start-b': verdict([fault('x'), fault('y')]) });
@@ -102,6 +103,8 @@ describe('a checked picture', () => {
     deps.record = async (p) => void patches.push(p);
     await run(runCheckedJob(deps));
     expect(JSON.stringify(patches[0].decisions)).toContain('blind: Nothing to make an image from.');
+    const r = (await run(runCheckedJob(world({ 'start-a': 20_000, 'start-b': 20_000 + SECOND_PICTURE_MS + 5_000 }, { 'start-a': { ...verdict([], false), why: 'compare: The check took too long.' } }).deps))) as { reasons: string[] };
+    expect(r.reasons).toEqual(['start-a not checked: compare: The check took too long.', 'start-b wasn’t back within 60 s of the first.']);
   });
 });
 

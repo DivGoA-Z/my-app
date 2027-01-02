@@ -10364,6 +10364,11 @@ off, Make image is exactly as before.
   inspectors started 44 s after the picture. From this machine a 7 MB
   request took 17–30 s to send, so the rest is probably the time the
   browser takes to send the pictures.
+- **The reasons under the picture, for the software owner only** (the
+  owner's request): grey lines such as "start-a not checked: compare: The
+  check took too long." and "Not made: start-b: …" / "start-b wasn't back
+  within 60 s of the first." A business never sees them: they're for
+  tuning, and the words are technical.
 
 **Tested:**
 - `runJob.test.ts` (10, fake timers): two pictures, each saved as it

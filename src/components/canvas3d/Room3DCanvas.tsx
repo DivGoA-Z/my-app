@@ -851,7 +851,7 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
         toast.error(result.message);
         return;
       }
-      setRenderJob({ state: 'done', render: result.render, check: { status: result.status, verdict: result.verdict, quick: !checked } });
+      setRenderJob({ state: 'done', render: result.render, check: { status: result.status, verdict: result.verdict, quick: !checked, reasons: result.reasons } });
       toast.success(checked ? 'Picture ready, checked and saved.' : 'Picture ready and saved.', { action: { label: 'View', onClick: () => setRenderOpen(true) } });
     } catch (err) {
       // A job stopped by something unexpected still ends (a no-op if the

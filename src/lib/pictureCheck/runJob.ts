@@ -42,7 +42,9 @@ export interface JobDeps {
   onStep: (words: string) => void;
 }
 
-export type JobResult = { ok: true; render: DesignRender; verdict: Verdict | null; status: CheckStatus } | { ok: false; message: string };
+// `reasons`: why the shown picture wasn't checked, and why a picture
+// wasn't made or came too late; shown to the software owner only (§177).
+export type JobResult = { ok: true; render: DesignRender; verdict: Verdict | null; status: CheckStatus; reasons: string[] } | { ok: false; message: string };
 
 export function checkStatusOf(v: Verdict | null): CheckStatus {
   if (!v?.checked) return 'not_checked';
@@ -116,15 +118,21 @@ export async function runCheckedJob(deps: JobDeps): Promise<JobResult> {
     if (betterWhole(best.v, next.v) === 'later') best = next;
   }
   const status = checkStatusOf(best.v);
+  const late = (['start-a', 'start-b'] as const).filter((x) => !candidates.some((a) => a.attempt === x) && !errors.some((e) => e.startsWith(`${x}:`)));
   await deps.choose(best.a.render.id, status);
   await deps.record({
     // A picture that wasn't made, or came too late, says why (§177: the
     // first live press got one picture and no reason for the other).
-    decisions: [{ step: 'start', chose: best.a.attempt, ...(errors.length ? { errors } : {}), late: (['start-a', 'start-b'] as const).filter((x) => !candidates.some((a) => a.attempt === x) && !errors.some((e) => e.startsWith(`${x}:`))), pictures: order.map(({ a, v }) => ({ attempt: a.attempt, render: a.render.id, verdict: summary(v) })) }],
+    decisions: [{ step: 'start', chose: best.a.attempt, ...(errors.length ? { errors } : {}), late, pictures: order.map(({ a, v }) => ({ attempt: a.attempt, render: a.render.id, verdict: summary(v) })) }],
     kept: { render: best.a.render.id, attempt: best.a.attempt, status, faults: best.v?.faults.map((f) => ({ key: f.key, severity: f.severity, words: f.words, boxes: f.boxes })) ?? [] },
   });
   await deps.finish('done');
-  return { ok: true, render: { ...best.a.render, checkStatus: status }, verdict: best.v, status };
+  const reasons = [
+    ...(status === 'not_checked' ? [best.v?.why ? `${best.a.attempt} not checked: ${best.v.why}` : `${best.a.attempt} not checked: the check stopped with an error (see the browser console).`] : []),
+    ...errors.map((e) => `Not made: ${e}`),
+    ...late.map((x) => `${x} wasn’t back within ${SECOND_PICTURE_MS / 1000} s of the first.`),
+  ];
+  return { ok: true, render: { ...best.a.render, checkStatus: status }, verdict: best.v, status, reasons };
 }
 
 // What the job record keeps of a verdict: enough to see why, not the boxes.
@@ -142,5 +150,5 @@ export async function runQuickJob(deps: Pick<JobDeps, 'make' | 'save' | 'finish'
   }
   const render = await deps.save(made, 'start-a', true);
   await deps.finish('done');
-  return { ok: true, render, verdict: null, status: 'not_checked' };
+  return { ok: true, render, verdict: null, status: 'not_checked', reasons: [] };
 }

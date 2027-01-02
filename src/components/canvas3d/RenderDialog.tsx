@@ -23,7 +23,7 @@ import { deleteRender, downloadRender, listRenders, renderFileName, type CheckSt
 
 export type RenderJob =
   | { state: 'working'; cameraLabel: string; step?: string; checked?: boolean }
-  | { state: 'done'; render: DesignRender; check?: { status: CheckStatus; verdict: Verdict | null; quick: boolean } }
+  | { state: 'done'; render: DesignRender; check?: { status: CheckStatus; verdict: Verdict | null; quick: boolean; reasons?: string[] } }
   | { state: 'error'; message: string };
 
 // The line under a picture, and its list. A picture seen later (from the
@@ -247,6 +247,15 @@ export function RenderDialog({
               status={shown.checkStatus}
               onOutline={setOutline}
             />
+            {/* §177: why it wasn't checked, or why a picture wasn't made:
+                the software owner's, for tuning; never a business's. */}
+            {isSuperAdmin && job?.state === 'done' && job.render.id === shown.id && !!job.check?.reasons?.length && (
+              <ul aria-label="Why (software owner only)" className="flex flex-col gap-0.5 text-[12px] text-muted-foreground">
+                {job.check.reasons.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            )}
             <figcaption className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-muted-foreground">
               <span>
                 {when(shown.createdAt)} · {details(shown)}

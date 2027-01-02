@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { RenderDialog, type RenderJob } from '../canvas3d/RenderDialog';
 import type { DesignRender } from '../../lib/renders';
 import type { Fault, Verdict } from '../../lib/pictureCheck/decide';
+import { useAuthStore } from '../../store/authStore';
 
 vi.mock('../../lib/renders', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/renders')>()),
@@ -57,6 +58,18 @@ describe('the line under a checked picture', () => {
     expect(screen.getByText('Not checked')).toBeTruthy();
     expect(screen.getByText(/Compare it with your design before sharing\./)).toBeTruthy();
     expect(screen.queryByText(/didn’t finish/)).toBeNull();
+  });
+
+  it('why it wasn’t checked: grey, for the software owner only', () => {
+    const job: RenderJob = { state: 'done', render: { ...picture, checkStatus: 'not_checked' }, check: { status: 'not_checked', verdict: null, quick: false, reasons: ['start-a not checked: compare: The check took too long.'] } };
+    useAuthStore.setState({ isSuperAdmin: false });
+    const { unmount } = show(job);
+    expect(screen.queryByText(/took too long/)).toBeNull();
+    unmount();
+    useAuthStore.setState({ isSuperAdmin: true });
+    show(job);
+    expect(screen.getByText('start-a not checked: compare: The check took too long.')).toBeTruthy();
+    useAuthStore.setState({ isSuperAdmin: false });
   });
 
   it('never says guaranteed or verified', () => {
