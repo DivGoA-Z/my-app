@@ -35,7 +35,10 @@ function world(ms: Partial<Record<RenderAttempt, number | null>>, verdicts: Part
 }
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const run = async (p: Promise<unknown>, ms = 10 * 60_000) => {
   await vi.advanceTimersByTimeAsync(ms);
@@ -68,6 +71,7 @@ describe('a checked picture', () => {
   it('a check that didn’t finish: "Not checked", and never beats a checked one', async () => {
     const a = world({}, { 'start-a': 'fails', 'start-b': verdict([fault('x'), fault('y')]) });
     expect(await run(runCheckedJob(a.deps))).toMatchObject({ render: { id: 'r-start-b' }, status: 'has_faults' });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     const b = world({}, { 'start-a': 'fails', 'start-b': 'fails' });
     expect(await run(runCheckedJob(b.deps))).toMatchObject({ render: { id: 'r-start-a' }, status: 'not_checked' });
   });
@@ -85,6 +89,13 @@ describe('a checked picture', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(await p).toEqual({ ok: false, message: `${NO_PICTURE} Blocked (SAFETY).` });
     expect(log.at(-1)).toBe('finish failed');
+  });
+  it('the job record says why a picture wasn’t checked', async () => {
+    const { deps } = world({}, { 'start-a': { ...verdict([], false), why: 'blind: Nothing to make an image from.' }, 'start-b': { ...verdict([], false), why: 'compare: The check took too long.' } });
+    const patches: Record<string, unknown>[] = [];
+    deps.record = async (p) => void patches.push(p);
+    await run(runCheckedJob(deps));
+    expect(JSON.stringify(patches[0].decisions)).toContain('blind: Nothing to make an image from.');
   });
 });
 

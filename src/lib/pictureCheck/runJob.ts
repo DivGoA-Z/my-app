@@ -71,7 +71,15 @@ export async function runCheckedJob(deps: JobDeps): Promise<JobResult> {
       const isFirst = first;
       first = false;
       const render = await deps.save(made, attempt, isFirst);
-      const a: Arrived = { attempt, made, render, verdict: deps.check(made, attempt).catch(() => null) };
+      const a: Arrived = {
+        attempt,
+        made,
+        render,
+        verdict: deps.check(made, attempt).catch((err: unknown) => {
+          console.error('picture check failed', err);
+          return null;
+        }),
+      };
       arrived.push(a);
       return a;
     } catch (err) {
@@ -117,7 +125,7 @@ export async function runCheckedJob(deps: JobDeps): Promise<JobResult> {
 // What the job record keeps of a verdict: enough to see why, not the boxes.
 function summary(v: Verdict | null) {
   if (!v) return null;
-  return { checked: v.checked, layoutWrong: v.layoutWrong, looksFake: v.looksFake, lightingWrong: v.lightingWrong, faults: v.faults.map((f) => `${f.severity}:${f.key}`) };
+  return { checked: v.checked, ...(v.why ? { why: v.why } : {}), layoutWrong: v.layoutWrong, looksFake: v.looksFake, lightingWrong: v.lightingWrong, faults: v.faults.map((f) => `${f.severity}:${f.key}`) };
 }
 
 export async function runQuickJob(deps: Pick<JobDeps, 'make' | 'save' | 'finish' | 'onStep'>): Promise<JobResult> {

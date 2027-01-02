@@ -74,6 +74,8 @@ export interface Verdict {
   faults: Fault[];
   // How many design lines were checked ("24 things checked", Step 7).
   checkedThings: number;
+  // §177: why it wasn't checked (an inspector's error), for the job record.
+  why?: string;
 }
 
 // ---- Thresholds (the spec's numbers) --------------------------------------

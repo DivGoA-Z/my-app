@@ -10332,8 +10332,19 @@ off, Make image is exactly as before.
   to show an interrupted job's picture as "Not checked"; this does both
   without a new list query.
 
-**Not yet:** repairs (Step 8). Seen only in tests: no browser yet, and no
-real press, because it needs schema.sql re-run first.
+**Not yet:** repairs (Step 8).
+
+**First real press (2 Jan, localhost, Neha Verma's kitchen): "Not checked".**
+- Both pictures came back in 20 s, but the job had 0 inspector calls and
+  finished 2 s after the pictures.
+- Cause: the dev server's `/api/render` middleware. Connect matches by
+  prefix, so `/api/render/check` went to the picture route and was
+  refused at once ("Nothing to make an image from").
+- The live Worker matches exact paths and was fine (a free request with a
+  made-up job answered "No such picture job").
+- Fixed: the picture middleware passes on any longer path.
+- Also: an inspector's error was silent. It now goes to the console and
+  into the job's `decisions` (`why`), so the next "Not checked" says why.
 
 **Tested:**
 - `runJob.test.ts` (10, fake timers): two pictures, each saved as it

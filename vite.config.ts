@@ -54,7 +54,12 @@ function helpDevRelay(): Plugin {
       // Vite never puts it in the browser bundle, and .env is gitignored.
       // Unlike Help it keeps the sign-in and the limits, since every image
       // costs money.
-      server.middlewares.use('/api/render', async (req, res) => {
+      server.middlewares.use('/api/render', async (req, res, next) => {
+        // Connect matches by prefix: without this, /api/render/check (and
+        // any later /api/render/...) came here and was refused as "Nothing
+        // to make an image from", so on this machine a checked picture was
+        // always "Not checked" (found 2 Jan 2027, §177).
+        if (req.url && req.url !== '/' && !req.url.startsWith('/?')) return next()
         const chunks: Buffer[] = []
         for await (const c of req) chunks.push(c as Buffer)
         const fileEnv = loadEnv('development', import.meta.dirname, '')

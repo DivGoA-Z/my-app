@@ -834,7 +834,9 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
               checklist,
               describe: describeItemTag,
             });
-            return judgePicture({ checklist, summary, blind: c.blind, compare: c.compare });
+            const why = Object.entries(c.errors).map(([k, e]) => `${k}: ${e}`).join('; ');
+            if (why) console.error('picture check', attempt, why);
+            return { ...judgePicture({ checklist, summary, blind: c.blind, compare: c.compare }), ...(why ? { why } : {}) };
           },
           choose: (renderId, status) => chooseRender(jobId, renderId, status),
           record: (patch) => updateJob(jobId, patch),
