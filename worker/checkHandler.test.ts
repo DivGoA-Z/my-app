@@ -1,6 +1,6 @@
 // The inspectors' route (§175).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkRequest, handleCheck, readCheckReply, validateCheck, type CheckRequest } from './checkHandler';
+import { CHECK_TIMEOUT_MS, checkRequest, handleCheck, readCheckReply, validateCheck, type CheckRequest } from './checkHandler';
 import { BLIND_INSTRUCTION, COMPARE_INSTRUCTION } from '../src/lib/pictureCheck/inspectors';
 
 const env = { GEMINI_API_KEY: 'g-key', SUPABASE_URL: 'https://sb.example', SUPABASE_ANON_KEY: 'anon' };
@@ -118,7 +118,7 @@ describe('the route', () => {
     expect(recorded[0]).toMatchObject({ p_tokens: 700, p_result: { ok: false, error: 'The check’s answer couldn’t be read.' } });
   });
 
-  it('gives up after 30 seconds, and records the time', async () => {
+  it('gives up after 60 seconds, and records the time', async () => {
     vi.useFakeTimers();
     const { recorded } = world(
       allowed,
@@ -128,11 +128,11 @@ describe('the route', () => {
         })
     );
     const pending = handleCheck(ask(), env);
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
     const res = await pending;
     expect(res.status).toBe(504);
     expect(recorded[0]).toMatchObject({ p_result: { ok: false, error: 'The check took too long.' } });
-    expect(recorded[0].p_seconds).toBeGreaterThanOrEqual(30);
+    expect(recorded[0].p_seconds).toBeGreaterThanOrEqual(60);
   });
 
   it('needs the key, a sign-in and a valid check', async () => {

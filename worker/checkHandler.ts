@@ -27,7 +27,11 @@ export interface CheckEnv extends SupabaseEnv {
 }
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-export const CHECK_TIMEOUT_MS = 30_000;
+// The spec said 30 s. Raised to 60 s on 2 Jan 2027 (§177): the comparing
+// inspector took 29.7 s on its first real run and over 30 s on the first
+// checked press, so 30 s failed about half the checks. Still well inside
+// the job's 6 minutes.
+export const CHECK_TIMEOUT_MS = 60_000;
 const ATTEMPTS = ['start-a', 'start-b', 'turn-1', 'turn-2', 'turn-2-light'] as const;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const MAX_TOTAL_CHARS = 20_000_000;

@@ -64,9 +64,13 @@ describe('a checked picture', () => {
     expect(log).toContain('save start-b');
     expect(log.indexOf('choose r-start-a has_faults')).toBeLessThan(log.indexOf('save start-b'));
   });
-  it('one picture failed: the other is shown', async () => {
+  it('one picture failed: the other is shown, and the record says why', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     const { deps } = world({ 'start-a': null, 'start-b': 30_000 }, {});
+    const patches: Record<string, unknown>[] = [];
+    deps.record = async (p) => void patches.push(p);
     expect(await run(runCheckedJob(deps))).toMatchObject({ ok: true, render: { id: 'r-start-b' }, status: 'matches' });
+    expect(patches[0].decisions).toMatchObject([{ errors: ['start-a: Blocked (SAFETY).'], late: [] }]);
   });
   it('a check that didn’t finish: "Not checked", and never beats a checked one', async () => {
     const a = world({}, { 'start-a': 'fails', 'start-b': verdict([fault('x'), fault('y')]) });
@@ -84,10 +88,12 @@ describe('a checked picture', () => {
     expect(log).not.toContain('choose');
   });
   it('both refused: fails at once, saying why', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     const { deps, log } = world({ 'start-a': null, 'start-b': null }, {});
     const p = runCheckedJob(deps);
     await vi.advanceTimersByTimeAsync(100);
     expect(await p).toEqual({ ok: false, message: `${NO_PICTURE} Blocked (SAFETY).` });
+    expect(log.at(-2)).toBe('record');
     expect(log.at(-1)).toBe('finish failed');
   });
   it('the job record says why a picture wasn’t checked', async () => {

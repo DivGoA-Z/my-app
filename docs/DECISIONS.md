@@ -10346,6 +10346,25 @@ off, Make image is exactly as before.
 - Also: an inspector's error was silent. It now goes to the console and
   into the job's `decisions` (`why`), so the next "Not checked" says why.
 
+**Second real press (2 Jan, live site): "Not checked" again, for two reasons.**
+- **The comparing inspector hit its 30 s limit** ("The check took too
+  long"). It took 29.7 s on Step 5's run, so 30 s fails about half the
+  checks. **Raised to 60 s** (`CHECK_TIMEOUT_MS`). This departs from the
+  spec's "30 s timeout"; still well inside the job's 6 minutes.
+- **Only one picture was made.** The job claimed one picture call, not
+  two, and saved no reason.
+  - The live route takes two large requests at once: two ~7 MB requests
+    with a made-up job id both reached the claim.
+  - So the second failed in the browser or before its claim, and the job
+    didn't say. Now every picture that isn't made is logged, and the
+    decision records `errors` and `late` (the start that wasn't back in
+    time).
+- **Slow uploads, not yet confirmed as the cause:** the picture call came
+  back 54 s after the press, with Gemini itself taking 10.9 s. The
+  inspectors started 44 s after the picture. From this machine a 7 MB
+  request took 17–30 s to send, so the rest is probably the time the
+  browser takes to send the pictures.
+
 **Tested:**
 - `runJob.test.ts` (10, fake timers): two pictures, each saved as it
   arrives, the better shown; a tie; the 60 s wait; one failed; an

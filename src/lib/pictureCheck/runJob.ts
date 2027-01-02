@@ -83,7 +83,9 @@ export async function runCheckedJob(deps: JobDeps): Promise<JobResult> {
       arrived.push(a);
       return a;
     } catch (err) {
-      errors.push(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('picture', attempt, 'not made', message);
+      errors.push(`${attempt}: ${message}`);
       return null;
     }
   };
@@ -94,8 +96,9 @@ export async function runCheckedJob(deps: JobDeps): Promise<JobResult> {
     for (const p of pictures) void p.then((a) => (a ? resolve('one') : ++settled === pictures.length && resolve('none')));
   });
   if ((await Promise.race([firstBack, wait(FIRST_PICTURE_MS)])) !== 'one') {
+    await deps.record({ decisions: [{ step: 'start', errors }] });
     await deps.finish('failed');
-    return { ok: false, message: errors.length ? `${NO_PICTURE} ${errors[0]}` : NO_PICTURE };
+    return { ok: false, message: errors.length ? `${NO_PICTURE} ${errors[0].replace(/^[\w-]+: /, '')}` : NO_PICTURE };
   }
   // The second, at most 60 s after the first.
   if (arrived.length < 2) await Promise.race([Promise.all(pictures), wait(SECOND_PICTURE_MS)]);
@@ -115,7 +118,9 @@ export async function runCheckedJob(deps: JobDeps): Promise<JobResult> {
   const status = checkStatusOf(best.v);
   await deps.choose(best.a.render.id, status);
   await deps.record({
-    decisions: [{ step: 'start', chose: best.a.attempt, pictures: order.map(({ a, v }) => ({ attempt: a.attempt, render: a.render.id, verdict: summary(v) })) }],
+    // A picture that wasn't made, or came too late, says why (§177: the
+    // first live press got one picture and no reason for the other).
+    decisions: [{ step: 'start', chose: best.a.attempt, ...(errors.length ? { errors } : {}), late: (['start-a', 'start-b'] as const).filter((x) => !candidates.some((a) => a.attempt === x) && !errors.some((e) => e.startsWith(`${x}:`))), pictures: order.map(({ a, v }) => ({ attempt: a.attempt, render: a.render.id, verdict: summary(v) })) }],
     kept: { render: best.a.render.id, attempt: best.a.attempt, status, faults: best.v?.faults.map((f) => ({ key: f.key, severity: f.severity, words: f.words, boxes: f.boxes })) ?? [] },
   });
   await deps.finish('done');
