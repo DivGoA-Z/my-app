@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 2 Jan 2027 (§152–§176 added; earlier sections not
+**Last updated:** 2 Jan 2027 (§152–§177 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -136,8 +136,11 @@ re-checked). Everything is on `main`.
   Verma's picture (22 s for both; it found the owner's chimney-shape
   problem; re-run after the schema update, the answers are saved on the
   job). Step 6 built (§176): the decision, plain code with no AI and
-  not yet used by any screen, in `src/lib/pictureCheck/decide.ts`. Step 7
-  (make two, choose, show) is next.
+  in `src/lib/pictureCheck/decide.ts`. Step 7 built (§177): **Checked
+  picture** / **Quick picture** beside Make image where the switch is on,
+  two pictures checked and the better shown with "Matches your design",
+  "N things to look at" or "Not checked". Not yet seen in a browser or
+  pressed for real. Step 8 (up to two turns of repairs) is next.
 - **Setup screen** (§167) on a new business's first sign-in: business
   details → main rates (board per sheet) → catalogue → fitting a wall →
   done. Skippable; comes back until finished; existing businesses never
@@ -189,6 +192,11 @@ Home, Customers, the app shell and catalogue duplicates. 3D and 2D drawing is
 still checked by eye.
 
 ## Your to-dos before using this branch
+
+0. **From 2 Jan, Step 7 (§177):** re-run `supabase/schema.sql` BEFORE
+   pushing (Checked picture needs `render_job_choose`), then
+   `supabase/render_jobs_check.sql` (should end "ALL PICTURE-JOB CHECKS
+   PASSED", now with check 7).
 
 0. **From 2 Jan (§173, Known problems):**
    - Re-run `supabase/schema.sql` (the Known problems table and its five

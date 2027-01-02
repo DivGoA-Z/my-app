@@ -110,7 +110,12 @@ import { decodeItemMap, ITEM_MAP_ONLY, ITEM_MAP_TAG, itemTag, parseItemTag, summ
 import { freestandingIds, IN_VIEW_DESIGN_NAME, inViewBriefInput, pictureGuesses, type PictureGuess } from '../../lib/pictureCheck/inView';
 import { buildChecklist, qualityNotes, type Checklist } from '../../lib/pictureCheck/checklist';
 import { fetchKnownProblemsInUse } from '../../lib/pictureCheck/knownProblems';
-import { fetchMyAiServices } from '../../lib/usageAdmin';
+import { fetchMyAiServices, fetchMyUsage, type MyUsage } from '../../lib/usageAdmin';
+import { judgePicture } from '../../lib/pictureCheck/decide';
+import { checkPicture, type CheckImage } from '../../lib/pictureCheck/runInspectors';
+import { chooseRender, finishJob, startJob, updateJob } from '../../lib/pictureCheck/jobs';
+import { runCheckedJob, runQuickJob, STEP_WORDS } from '../../lib/pictureCheck/runJob';
+import { picturesLeft, picturesLeftWords, PERIOD_WORDS, type PictureChoice } from '../../lib/pictureCheck/limits';
 import type { InventorySection } from '../inventory/InventoryManager';
 import { ItemMapDialog, type ItemMapCapture } from './ItemMapDialog';
 import { renderItemMap, type RawItemMap } from '../../lib/pictureCheck/itemMapRender';
@@ -471,6 +476,29 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
       live = false;
     };
   }, []);
+  // §177: Checked picture or Quick picture. Starts on Checked every time
+  // the editor opens, so nobody stays on Quick by accident.
+  const [pictureChoice, setPictureChoice] = useState<PictureChoice>('checked');
+  // What's left, in pictures; read again after every press.
+  const [usage, setUsage] = useState<MyUsage | null>(null);
+  const [usageRead, setUsageRead] = useState(0);
+  useEffect(() => {
+    if (!selfCheck) return;
+    let live = true;
+    fetchMyUsage().then(
+      (u) => live && setUsage(u),
+      () => live && setUsage(null)
+    );
+    return () => {
+      live = false;
+    };
+  }, [selfCheck, usageRead]);
+  const left = usage
+    ? { checked: picturesLeft(usage.limits, usage.used, usage.typicalTokens.checked), quick: picturesLeft(usage.limits, usage.used, usage.typicalTokens.quick) }
+    : null;
+  // Enough only for a quick one: Checked is greyed out and Quick is used.
+  const checkedBlocked = !!left?.checked && left.checked.count === 0 && !!left.quick && left.quick.count > 0;
+  const choice: PictureChoice = checkedBlocked ? 'quick' : pictureChoice;
   useEffect(() => {
     if (!isSuperAdmin) return;
     let live = true;
@@ -584,7 +612,22 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
         missingSwatches.push(sw.finishName ?? sw.file);
       }
     }
-    return { main, brief, images, missingSwatches, checklist, notes: checklist ? qualityNotes(checklist) : [], aspect: nearestAspect(widthPx, heightPx) };
+    // §177: what the comparing inspector also gets: the colour preview
+    // (always, even when a prompt doesn't send it) and the finish photos
+    // in view, each labelled with its finish.
+    const inspector = summary
+      ? {
+          colour: { mimeType: 'image/jpeg' as const, data: await snapshotBase64(shot.colour, 'image/jpeg', 1024) },
+          finishPhotos: swatches
+            .map((sw): CheckImage | null => {
+              const img = images.find((i) => i.file === sw.file);
+              return img ? { mimeType: 'image/jpeg', data: img.data, label: sw.finishName ?? sw.file } : null;
+            })
+            .filter((x): x is CheckImage => !!x)
+            .slice(0, 6),
+        }
+      : null;
+    return { main, brief, images, missingSwatches, checklist, summary, inspector, notes: checklist ? qualityNotes(checklist) : [], aspect: nearestAspect(widthPx, heightPx) };
   }
 
   // "See prompt" (§137): exactly what Make image would send, as text.
@@ -718,6 +761,7 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
       return;
     }
     if (!currentLayout || !businessId || cameras.length === 0) return;
+    if (selfCheck) return handleJobImage(choice);
     setRenderJob({ state: 'working', cameraLabel: cameras[0].label });
     setRenderOpen(true);
     try {
@@ -741,6 +785,81 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
     } catch (err) {
       setRenderJob({ state: 'error', message: err instanceof Error ? err.message : 'The image couldn’t be made.' });
       toast.error(err instanceof Error ? err.message : 'The image couldn’t be made.');
+    }
+  }
+
+  // §177 (spec Step 7): with Self-checking pictures on, a press is a job.
+  // Checked: two pictures, both checked, the better one shown with what
+  // its check found. Quick: one picture, "Not checked". Both use the same
+  // in-view prompt, built once at the press: editing the design while it
+  // runs changes nothing in the job.
+  async function handleJobImage(mode: PictureChoice) {
+    if (!currentLayout || !businessId || cameras.length === 0) return;
+    const layoutId = currentLayout.id;
+    const checked = mode === 'checked';
+    setRenderJob({ state: 'working', cameraLabel: cameras[0].label, step: checked ? STEP_WORDS.making : STEP_WORDS.quick, checked });
+    setRenderOpen(true);
+    const jobId = crypto.randomUUID();
+    let started = false;
+    try {
+      const prompt = await chosenPrompt();
+      const inputs = await renderInputs(prompt.sendColourPreview);
+      if (!inputs) throw new Error('The 3D view isn’t ready yet. Try again in a moment.');
+      const { checklist, summary, inspector } = inputs;
+      if (!checklist || !summary || !inspector) throw new Error('Camera 1’s view couldn’t be read. Try again in a moment.');
+      if (inputs.missingSwatches.length) toast.warning(missingSwatchesMessage(inputs.missingSwatches), { duration: 15000 });
+      const parts = renderParts(inputs.brief, inputs.images, prompt, await referencePhotoParts(prompt), inputs.notes);
+      const start = await startJob({ id: jobId, mode, projectId: currentProjectId, layoutId });
+      if (!start.allowed) throw new Error(start.reason);
+      started = true;
+      const cameraLabel = inputs.main.label;
+      const onStep = (step: string) => setRenderJob((j) => (j?.state === 'working' ? { ...j, step } : j));
+      const make = () => makeRender(parts, inputs.aspect, jobId);
+      const save: Parameters<typeof runQuickJob>[0]['save'] = (made, attempt, first) =>
+        saveRender({ businessId, layoutId, projectId: currentProjectId, cameraLabel, styling: briefStyling, made, prompt, job: { jobId, attempt, isFinal: first, checkStatus: first ? 'not_checked' : null } });
+      const finish = (status: 'done' | 'failed') => finishJob(jobId, status);
+      let result;
+      if (checked) {
+        await updateJob(jobId, { checklist, known_problems: checklist.knownProblems });
+        result = await runCheckedJob({
+          make,
+          save,
+          check: async (made, attempt) => {
+            const c = await checkPicture({
+              jobId,
+              attempt,
+              pictureUrl: `data:${made.mimeType};base64,${made.data}`,
+              colourPreview: inspector.colour,
+              finishPhotos: inspector.finishPhotos,
+              checklist,
+              describe: describeItemTag,
+            });
+            return judgePicture({ checklist, summary, blind: c.blind, compare: c.compare });
+          },
+          choose: (renderId, status) => chooseRender(jobId, renderId, status),
+          record: (patch) => updateJob(jobId, patch),
+          finish,
+          onStep,
+        });
+      } else {
+        result = await runQuickJob({ make, save, finish, onStep });
+      }
+      if (!result.ok) {
+        setRenderJob({ state: 'error', message: result.message });
+        toast.error(result.message);
+        return;
+      }
+      setRenderJob({ state: 'done', render: result.render, check: { status: result.status, verdict: result.verdict, quick: !checked } });
+      toast.success(checked ? 'Picture ready, checked and saved.' : 'Picture ready and saved.', { action: { label: 'View', onClick: () => setRenderOpen(true) } });
+    } catch (err) {
+      // A job stopped by something unexpected still ends (a no-op if the
+      // runner already ended it).
+      if (started) await finishJob(jobId, 'failed');
+      const message = err instanceof Error ? err.message : 'The picture couldn’t be made.';
+      setRenderJob({ state: 'error', message });
+      toast.error(message);
+    } finally {
+      setUsageRead((n) => n + 1);
     }
   }
 
@@ -960,6 +1079,45 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
         >
           <Sparkles /> {renderJob?.state === 'working' ? 'Making image…' : 'Make image'}
         </Button>
+        {/* §177: Checked or Quick, with Self-checking pictures on. */}
+        {selfCheck && (
+          <div className="flex basis-full flex-col gap-1.5">
+            <div role="radiogroup" aria-label="Kind of picture" className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['checked', 'Checked picture', 'Compared with your design and improved. Takes 1–3 minutes.'],
+                  ['quick', 'Quick picture', 'Made once, not checked. Good for trying ideas.'],
+                ] as const
+              ).map(([value, label, words]) => {
+                const disabled = value === 'checked' && checkedBlocked;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={choice === value}
+                    disabled={disabled}
+                    onClick={() => setPictureChoice(value)}
+                    className={cn(
+                      'flex max-w-72 flex-col rounded-[10px] border px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50',
+                      choice === value ? 'border-primary bg-primary/5' : 'border-input bg-card'
+                    )}
+                  >
+                    <span className="text-[14px] font-semibold">{label}</span>
+                    <span className="text-[12px] text-muted-foreground">{words}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {checkedBlocked && left?.checked ? (
+              <p className="text-[12px] text-muted-foreground">
+                Not enough left for a checked picture {PERIOD_WORDS[left.checked.period]}. You can make a quick picture, or ask us for more.
+              </p>
+            ) : (
+              left?.[choice] && <p className="text-[12px] text-muted-foreground">{picturesLeftWords(left[choice]!, choice)}</p>
+            )}
+          </div>
+        )}
         {/* §174: what Camera 1's picture will have to guess; never blocks. */}
         {selfCheck && guesses.length > 0 && (
           <p className="basis-full text-[12px] text-muted-foreground">

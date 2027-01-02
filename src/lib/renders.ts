@@ -159,12 +159,13 @@ export interface MadeRender {
   model: string;
 }
 
-export async function makeRender(parts: RenderPart[], aspectRatio: string): Promise<MadeRender> {
+// `jobId` (§177): a picture of a self-checking job, claimed from the job.
+export async function makeRender(parts: RenderPart[], aspectRatio: string, jobId?: string): Promise<MadeRender> {
   const token = (await supabase.auth.getSession()).data.session?.access_token;
   const res = await fetch('/api/render', {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ parts, aspectRatio }),
+    body: JSON.stringify({ parts, aspectRatio, ...(jobId ? { jobId } : {}) }),
   });
   if (!res.ok) {
     const message = await res
@@ -222,7 +223,14 @@ export interface DesignRender {
   createdAt: string;
   // Which prompt made it (§137); null on images made before prompts.
   promptName: string | null;
+  // §177: a self-checking job's picture, and what its check found (null
+  // on pictures made without one).
+  jobId: string | null;
+  checkStatus: CheckStatus | null;
 }
+
+export type CheckStatus = 'matches' | 'has_faults' | 'not_checked';
+export type RenderAttempt = 'start-a' | 'start-b' | 'turn-1' | 'turn-2' | 'turn-2-light';
 
 // The name a downloaded image is saved under. Storage keeps each under a
 // random id, so every download used to look the same; this says which
@@ -269,6 +277,8 @@ interface DesignRenderRow {
   image_path: string;
   created_at: string;
   prompt_name?: string | null;
+  job_id?: string | null;
+  check_status?: CheckStatus | null;
 }
 
 const fromRow = (r: DesignRenderRow): DesignRender => ({
@@ -281,6 +291,8 @@ const fromRow = (r: DesignRenderRow): DesignRender => ({
   imagePath: r.image_path,
   createdAt: r.created_at,
   promptName: r.prompt_name ?? null,
+  jobId: r.job_id ?? null,
+  checkStatus: r.check_status ?? null,
 });
 
 export async function saveRender(args: {
@@ -291,6 +303,10 @@ export async function saveRender(args: {
   styling: string;
   made: MadeRender;
   prompt: ImagePrompt;
+  // §177: a self-checking job's picture. The first to arrive is saved as
+  // final and "not checked" (so a closed tab still leaves a picture);
+  // render_job_choose then moves "final" to the better one.
+  job?: { jobId: string; attempt: RenderAttempt; isFinal: boolean; checkStatus: CheckStatus | null };
 }): Promise<DesignRender> {
   const id = crypto.randomUUID();
   const ext = args.made.mimeType === 'image/jpeg' ? 'jpg' : 'png';
@@ -315,6 +331,7 @@ export async function saveRender(args: {
       image_url: url,
       prompt_id: args.prompt.id,
       prompt_name: args.prompt.name,
+      ...(args.job ? { job_id: args.job.jobId, attempt: args.job.attempt, is_final: args.job.isFinal, check_status: args.job.checkStatus } : {}),
     })
     .select('*')
     .single();
@@ -327,6 +344,8 @@ export async function listRenders(layoutId: string): Promise<DesignRender[]> {
     .from('design_renders')
     .select('*')
     .eq('layout_id', layoutId)
+    // §177: a checked job's other pictures aren't the business's.
+    .eq('is_final', true)
     .order('created_at', { ascending: false })
     .limit(60);
   if (error) throw new Error(`Couldn’t load the saved images: ${error.message}`);

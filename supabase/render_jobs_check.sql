@@ -16,6 +16,9 @@
 --   6. the browser can't change a job's counters or status, or write a job
 --      directly, and a job can't be claimed on after its 6 minutes;
 --   (4 also checks that inspectors' answers are saved on the job, §175.)
+--   7. a job that fails with no picture gives its picture back, but not
+--      when a picture came back, and a late picture takes it again; the
+--      chosen picture becomes the only final one (§177).
 --
 -- Success: one row, "ALL PICTURE-JOB CHECKS PASSED". Any failure stops with
 -- a red error naming the check.
@@ -157,6 +160,48 @@ begin
   perform public.render_job_record('jc-q2', 'picture', 15000, 40, 'gemini-nano-banana-3');
   assert (select tokens from public.render_jobs where id = 'jc-q2') = 15000, '6: a late call''s tokens recorded';
   raise notice '6. After 6 minutes: no new calls, the job is interrupted, late usage still counts. OK';
+end $$;
+
+-- As the owner: clear the usage again for 7.
+reset role;
+delete from public.ai_usage_events where business_id = (select business from jobcheck);
+set local role authenticated;
+do $$
+declare
+  b text := (select business from jobcheck);
+  pics int;
+begin
+  -- 7. No picture came back: the picture is given back, tokens still count.
+  assert (public.render_job_start('jc-none', 'quick', null, 'jc-layout')->>'allowed')::boolean, '7: start refused';
+  perform public.render_job_claim('jc-none', 'picture');
+  perform public.render_job_record('jc-none', 'picture', 9000, 30, 'gemini-nano-banana-3', '{"image": false}');
+  perform public.render_job_finish('jc-none', 'failed');
+  assert (public.my_usage_status()->'used'->>'images_day')::int = 0, '7: a job with no picture still counted one';
+  assert (public.my_usage_status()->'used'->>'tokens_day')::bigint = 9000, '7: the failed call''s tokens weren''t counted';
+  -- ...and a picture that comes back after that takes it again.
+  perform public.render_job_record('jc-none', 'picture', 1000, 130, 'gemini-nano-banana-3', '{"image": true}');
+  assert (public.my_usage_status()->'used'->>'images_day')::int = 1, '7: a late picture wasn''t counted';
+  -- A picture came back: failing doesn't give it back.
+  assert (public.render_job_start('jc-made', 'checked', null, 'jc-layout')->>'allowed')::boolean, '7: start refused (2)';
+  perform public.render_job_claim('jc-made', 'picture');
+  perform public.render_job_record('jc-made', 'picture', 20000, 30, 'gemini-nano-banana-3', '{"image": true}');
+  perform public.render_job_finish('jc-made', 'failed');
+  pics := (public.my_usage_status()->'used'->>'images_day')::int;
+  assert pics = 2, format('7: a job with a picture was given back (%s pictures)', pics);
+  assert (select jsonb_array_length(checks) from public.render_jobs where id = 'jc-made') = 0, '7: a picture call''s result went into checks';
+  -- The chosen picture is the only final one.
+  insert into public.design_renders (id, business_id, layout_id, image_path, image_url, job_id, attempt, is_final, check_status)
+    values ('jc-r1', b, 'jc-layout', 'p1', 'u1', 'jc-made', 'start-a', true, 'not_checked'),
+           ('jc-r2', b, 'jc-layout', 'p2', 'u2', 'jc-made', 'start-b', false, null);
+  perform public.render_job_choose('jc-made', 'jc-r2', 'has_faults');
+  assert (select array_agg(id order by id) from public.design_renders where job_id = 'jc-made' and is_final) = array['jc-r2'], '7: not the chosen picture final';
+  assert (select check_status from public.design_renders where id = 'jc-r2') = 'has_faults', '7: check status not saved';
+  begin
+    perform public.render_job_choose('jc-made', 'jc-r-other', 'matches');
+    raise exception '7: chose a picture from outside the job';
+  exception when raise_exception then if sqlerrm not like 'No such picture in this job%' then raise; end if; end;
+  assert (public.my_usage_status()->'typicalTokens'->>'checked')::bigint = 100000, '7: typical tokens in Your usage';
+  raise notice '7. No picture: given back; a picture: kept; the chosen picture is final. OK';
   raise notice 'ALL PICTURE-JOB CHECKS PASSED';
 end $$;
 

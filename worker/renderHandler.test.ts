@@ -101,3 +101,63 @@ describe('the relay', () => {
     expect(recorded).toEqual([]);
   });
 });
+
+// §177: a picture of a self-checking job.
+describe('a picture in a job', () => {
+  const jobWorld = (gemini: () => Response, claim: () => Response = () => new Response(JSON.stringify({ allowed: true }))) => {
+    const record: Record<string, unknown>[] = [];
+    const usage: unknown[] = [];
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const u = String(url);
+      if (u.endsWith('/auth/v1/user')) return new Response('{}');
+      if (u.endsWith('/rpc/usage_check') || u.endsWith('/rpc/usage_record')) {
+        usage.push(u);
+        return new Response(JSON.stringify({ allowed: true }));
+      }
+      if (u.endsWith('/rpc/render_job_claim')) return claim();
+      if (u.endsWith('/rpc/render_job_record')) {
+        record.push(JSON.parse(init!.body as string));
+        return new Response(null, { status: 204 });
+      }
+      return gemini();
+    });
+    return { f, record, usage };
+  };
+  const inJob = { ...body, jobId: 'job-1' };
+
+  it('claims from the job, not the picture limit, and records on the job that a picture came back', async () => {
+    const { record, usage } = jobWorld(() => new Response(geminiReply));
+    const res = await handleRender(ask(inJob), env);
+    expect(res.status).toBe(200);
+    expect(usage).toEqual([]);
+    expect(record).toEqual([{ p_job: 'job-1', p_kind: 'picture', p_tokens: 3090, p_seconds: expect.any(Number), p_model: DEFAULT_IMAGE_MODEL, p_result: { image: true } }]);
+  });
+  it('a refused claim spends nothing', async () => {
+    const { f, record } = jobWorld(
+      () => {
+        throw new Error('Gemini must not be called');
+      },
+      () => new Response(JSON.stringify({ allowed: false, reason: 'This picture job has used all its picture calls.' }))
+    );
+    const res = await handleRender(ask(inJob), env);
+    expect(res.status).toBe(429);
+    expect(f.mock.calls.some(([u]) => String(u).includes('googleapis'))).toBe(false);
+    expect(record).toEqual([]);
+  });
+  it('no picture back, or an error: still recorded on the job, as no picture', async () => {
+    const blocked = JSON.stringify({ promptFeedback: { blockReason: 'OTHER' }, usageMetadata: { totalTokenCount: 900 } });
+    const a = jobWorld(() => new Response(blocked));
+    expect((await handleRender(ask(inJob), env)).status).toBe(200);
+    expect(a.record[0]).toMatchObject({ p_tokens: 900, p_result: { image: false } });
+    vi.restoreAllMocks();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const b = jobWorld(() => new Response(JSON.stringify({ error: { message: 'Overloaded.' } }), { status: 503 }));
+    expect((await handleRender(ask(inJob), env)).status).toBe(502);
+    expect(b.record[0]).toMatchObject({ p_tokens: 0, p_result: { image: false } });
+  });
+  it('a bad job id is refused', () => {
+    expect(validateRenderBody({ ...body, jobId: '' })).toBe(false);
+    expect(validateRenderBody({ ...body, jobId: 42 })).toBe(false);
+    expect(validateRenderBody(inJob)).toBe(true);
+  });
+});

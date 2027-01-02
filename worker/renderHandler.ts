@@ -14,7 +14,7 @@
 // a few MB of base64, and parsing that is CPU time a Worker is short of.
 // Only the small usage block at its end is read (usageFromGeminiReply).
 
-import { checkUsage, recordUsage, signedInToken, type SupabaseEnv } from './usage.ts';
+import { checkUsage, recordUsage, rpc, signedInToken, type SupabaseEnv } from './usage.ts';
 import { geminiFetch, type GeminiProxyNamespace } from './geminiProxy.ts';
 
 export interface RenderEnv extends SupabaseEnv {
@@ -39,6 +39,11 @@ export interface RenderRequestBody {
   parts: RenderPart[];
   // e.g. "16:9", "4:3"; one Gemini accepts.
   aspectRatio?: string;
+  // §177: a picture of a self-checking job. The job's start already took
+  // its one picture from the limit, so this claims the call from the job
+  // (render_job_claim) instead of checking the picture limit, and records
+  // on the job (render_job_record) whether a picture came back.
+  jobId?: string;
 }
 
 // Gemini's Pro image model takes up to 14: the camera pictures plus up to
@@ -53,6 +58,8 @@ export function validateRenderBody(body: unknown): body is RenderRequestBody {
   const { parts, aspectRatio } = body as RenderRequestBody;
   if (!Array.isArray(parts) || parts.length === 0) return false;
   if (aspectRatio !== undefined && !ASPECT_RATIOS.has(aspectRatio)) return false;
+  const { jobId } = body as RenderRequestBody;
+  if (jobId !== undefined && (typeof jobId !== 'string' || !jobId || jobId.length > 100)) return false;
   let images = 0;
   let chars = 0;
   let hasText = false;
@@ -125,10 +132,28 @@ export async function handleRender(request: Request, env: RenderEnv): Promise<Re
   }
   if (!validateRenderBody(body)) return json(400, 'Nothing to make an image from.');
 
-  const allowance = await checkUsage(env, token, 'image');
-  if (!allowance.allowed) return json(429, allowance.reason ?? 'Your business has reached its image limit.');
+  const jobId = body.jobId;
+  if (jobId) {
+    // The job's own limits, before anything is spent. Fails closed.
+    const claim = await rpc(env, token, 'render_job_claim', { p_job: jobId, p_kind: 'picture' }).catch(() => null);
+    if (!claim?.ok) return json(claim?.status === 400 ? 404 : 503, claim?.status === 400 ? 'No such picture job.' : 'The picture couldn’t be started right now.');
+    const allowed = (await claim.json().catch(() => ({}))) as { allowed?: boolean; reason?: string };
+    if (allowed.allowed !== true) return json(429, allowed.reason ?? 'This picture job can’t make more pictures.');
+  } else {
+    const allowance = await checkUsage(env, token, 'image');
+    if (!allowance.allowed) return json(429, allowance.reason ?? 'Your business has reached its image limit.');
+  }
 
   const model = env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
+  const started = Date.now();
+  // A job's call is always recorded on the job, picture or not, so what it
+  // used counts and a job that got no picture can give its picture back.
+  const recordOnJob = async (tokens: number, image: boolean) => {
+    if (!jobId) return;
+    const seconds = Math.round((Date.now() - started) / 100) / 10;
+    const r = await rpc(env, token, 'render_job_record', { p_job: jobId, p_kind: 'picture', p_tokens: tokens, p_seconds: seconds, p_model: model, p_result: { image } }).catch(() => null);
+    if (!r?.ok) console.error('render_job_record failed', r?.status);
+  };
   let upstream: Response;
   try {
     upstream = await geminiFetch(env.GEMINI_PROXY, `${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent`, {
@@ -137,10 +162,12 @@ export async function handleRender(request: Request, env: RenderEnv): Promise<Re
       body: JSON.stringify(geminiRequest(body)),
     });
   } catch {
+    await recordOnJob(0, false);
     return json(502, 'The image service can’t be reached right now.');
   }
   const text = await upstream.text();
   if (!upstream.ok) {
+    await recordOnJob(usageFromGeminiReply(text).tokens, false);
     // Google's error message says what's wrong (bad key, model name,
     // quota); never the key itself.
     let message = text.slice(0, 300);
@@ -154,6 +181,7 @@ export async function handleRender(request: Request, env: RenderEnv): Promise<Re
   }
 
   const usage = usageFromGeminiReply(text);
-  await recordUsage(env, token, { kind: 'image', images: usage.images, tokens: usage.tokens, model });
+  if (jobId) await recordOnJob(usage.tokens, usage.images > 0);
+  else await recordUsage(env, token, { kind: 'image', images: usage.images, tokens: usage.tokens, model });
   return new Response(text, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-render-model': model } });
 }

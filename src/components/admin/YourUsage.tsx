@@ -9,8 +9,9 @@ import { useEffect, useState } from 'react';
 import { Activity } from 'lucide-react';
 import { SectionCard } from '../common/SectionCard';
 import { cn } from '@/lib/utils';
-import { fetchMyUsage, shortCount, type LimitKey, type MyUsage, type UsedNumbers } from '../../lib/usageAdmin';
+import { fetchMyAiServices, fetchMyUsage, shortCount, type LimitKey, type MyUsage, type UsedNumbers } from '../../lib/usageAdmin';
 import { projectionText, projectUsage, type Period } from '../../lib/usageProjection';
+import { picturesLeft, picturesLeftWords } from '../../lib/pictureCheck/limits';
 
 const PERIODS: { period: Period; label: string }[] = [
   { period: 'day', label: 'Today' },
@@ -53,6 +54,16 @@ function Cell({ used, limit, period, now, unit }: { used: number; limit: number 
 export function YourUsage() {
   const [data, setData] = useState<MyUsage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // §177: with Self-checking pictures on, what's left in pictures, in the
+  // same words as beside Make image.
+  const [selfCheck, setSelfCheck] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetchMyAiServices().then((s) => live && setSelfCheck(!!s?.self_check && !!s.images));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -79,6 +90,11 @@ export function YourUsage() {
       {!data && !error && <p className="text-[14px] text-muted-foreground">Loading…</p>}
       {data && (
         <div className="flex flex-col gap-4">
+          {selfCheck &&
+            (['checked', 'quick'] as const).map((choice) => {
+              const left = picturesLeft(data.limits, data.used, data.typicalTokens[choice]);
+              return left && <p key={choice} className="text-[14px]">{picturesLeftWords(left, choice)}</p>;
+            })}
           {KINDS.map(({ kind, label, unit }) => (
             <div key={kind} className="flex flex-col gap-2 md:grid md:grid-cols-[6rem_repeat(3,minmax(0,1fr))] md:items-start md:gap-x-6">
               <span className="text-[14px] font-semibold md:pt-0.5">{label}</span>

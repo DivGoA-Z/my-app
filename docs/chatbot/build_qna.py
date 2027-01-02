@@ -151,7 +151,7 @@ QA = [
 ('G', 'how to show the design to customer without them seeing my cost',
  'Press **Present** in the top bar (on a phone: **…** → **Present to customer**). It shows **3D walkthrough** and **Floor plan** only. Nothing can be moved, and the price stays hidden until you press **Reveal price**. **Back to design** returns.'),
 ('G', 'how do I get a realistic photo of the kitchen for the customer',
- "1. Add a camera if there isn't one: **Cameras** in the left tools, then place it where you'd stand.\n2. Open the **3D** tab. Stand at **Camera 1**, look where you want, and press **Save this view**.\n3. Choose **Bare** or **Styled**, then press **Make image**.\n4. Wait 20–60 seconds; the picture opens when it's ready.\n\nEvery picture is kept under **Images** in the 3D tab, with **Download**."),
+ "1. Add a camera if there isn't one: **Cameras** in the left tools, then place it where you'd stand.\n2. Open the **3D** tab. Stand at **Camera 1**, look where you want, and press **Save this view**.\n3. Choose **Bare** or **Styled**, then press **Make image**.\n4. Wait 20–60 seconds; the picture opens when it's ready.\n\nEvery picture is kept under **Images** in the 3D tab, with **Download**. If your business has **Self-checking pictures**, choose **Checked picture** (1–3 minutes, compared with your design) or **Quick picture** first; look at the line under it (**Matches your design**, **2 things to look at** or **Not checked**) before sending it."),
 ('G', 'can I move or edit cabinets in 3D',
  "You can click a cabinet in 3D to select it; its settings open from the right edge. To move items, use the **Plan** tab; that's where dragging works."),
 ('H', 'how do I make the quote',

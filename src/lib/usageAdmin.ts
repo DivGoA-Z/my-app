@@ -120,6 +120,8 @@ export interface MyUsage {
   limits: Limits;
   used: UsedNumbers;
   now: Date;
+  // §177: what a checked and a quick picture typically use here.
+  typicalTokens: { checked: number; quick: number };
 }
 
 export async function fetchMyUsage(): Promise<MyUsage> {
@@ -131,8 +133,13 @@ export async function fetchMyUsage(): Promise<MyUsage> {
     }
     throw new Error(`Couldn’t load your usage: ${error.message}`);
   }
-  const d = data as { limits: Partial<Limits>; used: UsedNumbers; now?: string };
-  return { limits: pickLimits(d.limits), used: d.used, now: d.now ? new Date(d.now) : new Date() };
+  const d = data as { limits: Partial<Limits>; used: UsedNumbers; now?: string; typicalTokens?: { checked?: number; quick?: number } };
+  return {
+    limits: pickLimits(d.limits),
+    used: d.used,
+    now: d.now ? new Date(d.now) : new Date(),
+    typicalTokens: { checked: d.typicalTokens?.checked || TYPICAL_TOKENS.checked, quick: d.typicalTokens?.quick || TYPICAL_TOKENS.quick },
+  };
 }
 
 export async function saveDefaultLimits(limits: Limits): Promise<void> {

@@ -10264,3 +10264,87 @@ or dropped together.
 
 **Not yet tried on real answers** beyond the design being built around
 Step 5's saved run. Step 7 runs it on every checked picture.
+
+## §177 Self-checking pictures, Step 7: make two, choose, show (2 Jan 2027)
+
+**What:** the first version a business sees, only where the owner has
+switched on **Self-checking pictures** (today only biz_default). With it
+off, Make image is exactly as before.
+- **The choice:** **Checked picture** or **Quick picture** beside Make
+  image. It starts on Checked every time the editor opens. Under it:
+  "About 12 checked pictures left this month." If only a quick one is
+  left, Checked is greyed out, with the spec's words.
+- **A checked press** (`lib/pictureCheck/runJob.ts`):
+  - `render_job_start('checked')`, then the checklist and Known problems
+    are saved on the job.
+  - Two pictures are asked for at once with the same request (built once
+    at the press), each through `/api/render` with the job's id.
+  - Each picture is saved as soon as it arrives. The first is saved as the
+    one shown and "not checked", so a closed tab still leaves a picture.
+  - Each picture is checked by both inspectors as soon as it's saved, and
+    `judgePicture` (§176) turns the answers into a verdict.
+  - If the second isn't back 60 s after the first, the job carries on
+    with one (a late one is still saved, but not shown). If none is back
+    within 2 minutes, the job fails.
+  - `betterWhole` picks the picture (a tie keeps Start A; an unchecked one
+    never beats a checked one). `render_job_choose` makes it the only final
+    picture and saves its status, and the job records the decision and
+    the kept faults.
+- **A quick press:** the same prompt, one picture, "Not checked".
+- **Under the picture:** **Matches your design** (green, with "24 things
+  checked") only when there are NO faults at all, not even Minor ones;
+  **N things to look at** (amber, the list closed at first, and tapping a
+  fault outlines its boxes over the picture, never into the file); or
+  **Not checked**.
+- **Your usage** says what's left in pictures in the same words.
+
+**Server and database:**
+- `/api/render` takes an optional `jobId`. It then claims the call from
+  the job (`render_job_claim('picture')`) instead of the picture limit,
+  and records every call on the job (`render_job_record`, with
+  `p_result {image}`), whether or not a picture came back.
+- `render_jobs.pictures_made` and `picture_refunded`: a job that fails
+  with no picture gives its one picture back (`render_job_finish`). Only
+  the Worker's record says a picture came back, so the browser can't get
+  a picture free. A picture arriving after the give-back takes it again.
+  A picture call's `p_result` no longer goes into `checks` (inspectors
+  only).
+- `render_job_choose(job, render, status)`: moves is_final to the
+  chosen picture. design_renders has no update policy, so this is the
+  only way.
+- `my_usage_status` returns `typicalTokens`.
+- The business's picture lists show final pictures only
+  (`listRenders` filters is_final). The owner's view of all of them is
+  Step 8.
+
+**Differs from the spec, and why:**
+- **"Nothing was used from your limit" became "It wasn't counted in your
+  pictures."** The picture is given back, but a refused call still used
+  tokens, and §171 decided a caller can only add usage, never hide it.
+  Saying "nothing was used" would be untrue about tokens.
+- **"Matches" needs no Minor faults either,** not just no Must-fix
+  faults. A false "Matches" costs trust (the spec's risk), and the spec's
+  own example list puts "Couldn't tell: handle shape" under "things to
+  look at". If "Couldn't tell" lines make Matches too rare, the trial
+  (Step 10) will show it.
+- **The job's one picture is saved as final before it's checked,** and
+  render_job_choose moves it. The spec says to save before checking and
+  to show an interrupted job's picture as "Not checked"; this does both
+  without a new list query.
+
+**Not yet:** repairs (Step 8). Seen only in tests: no browser yet, and no
+real press, because it needs schema.sql re-run first.
+
+**Tested:**
+- `runJob.test.ts` (10, fake timers): two pictures, each saved as it
+  arrives, the better shown; a tie; the 60 s wait; one failed; an
+  unchecked picture; none in 2 minutes; both refused; a quick picture.
+- `renderHandler.test.ts`: a job's picture is claimed from the job, not
+  the limit; a refused claim spends nothing; no picture or an error is
+  still recorded.
+- `RenderDialog.test.tsx`: the three lines, the list closed, the outline,
+  never "guaranteed".
+- `limits.test.ts`: pictures left. `UsagePage.test.tsx`: Your usage.
+- `render_jobs_check.sql` check 7 (the give-back, a late picture,
+  choose), run on a local Postgres with both checks passing.
+

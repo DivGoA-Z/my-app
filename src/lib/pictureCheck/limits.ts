@@ -48,3 +48,34 @@ export function tokenLimitInPictures(limit: number, typical: { checked: number; 
   const quick = picturesFor(limit, typical.quick);
   return `about ${checked.toLocaleString('en-IN')} checked ${checked === 1 ? 'picture' : 'pictures'} or ${quick.toLocaleString('en-IN')} quick ${quick === 1 ? 'one' : 'ones'}`;
 }
+
+// §177 (spec Step 7): "About 12 checked pictures left this month": the
+// remaining tokens over the typical tokens for the choice, rounded down,
+// never more than the picture limit allows, in whichever period is
+// tightest. null = no limit at all.
+export type LimitPeriod = 'day' | 'week' | 'month';
+export const PERIOD_WORDS: Record<LimitPeriod, string> = { day: 'today', week: 'this week', month: 'this month' };
+
+export function picturesLeft(
+  limits: Record<`${'images' | 'tokens'}_per_${LimitPeriod}`, number | null>,
+  used: Record<`${'images' | 'tokens'}_${LimitPeriod}`, number>,
+  typical: number
+): { count: number; period: LimitPeriod } | null {
+  let best: { count: number; period: LimitPeriod } | null = null;
+  for (const period of ['day', 'week', 'month'] as const) {
+    const images = limits[`images_per_${period}`];
+    const tokens = limits[`tokens_per_${period}`];
+    const counts = [
+      images === null ? Infinity : Math.max(0, images - used[`images_${period}`]),
+      tokens === null ? Infinity : picturesFor(tokens - used[`tokens_${period}`], typical),
+    ];
+    const count = Math.min(...counts);
+    if (count !== Infinity && (!best || count < best.count)) best = { count, period };
+  }
+  return best;
+}
+
+export function picturesLeftWords(left: { count: number; period: LimitPeriod }, choice: PictureChoice): string {
+  if (left.count === 0) return `No ${choice} pictures left ${PERIOD_WORDS[left.period]}.`;
+  return `About ${left.count.toLocaleString('en-IN')} ${choice} ${left.count === 1 ? 'picture' : 'pictures'} left ${PERIOD_WORDS[left.period]}.`;
+}

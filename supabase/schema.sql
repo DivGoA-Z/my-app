@@ -2503,7 +2503,12 @@ declare
   b text := public.current_business_id();
 begin
   if b is null then raise exception 'No business for this account'; end if;
-  return public.usage_status_for(b) || jsonb_build_object('business_id', b, 'now', now());
+  -- §177: what a checked and a quick picture typically use here, for
+  -- "About 12 checked pictures left this month".
+  return public.usage_status_for(b) || jsonb_build_object('business_id', b, 'now', now(),
+    'typicalTokens', jsonb_build_object(
+      'checked', public.render_job_typical_tokens(b, 'checked'),
+      'quick', public.render_job_typical_tokens(b, 'quick')));
 end $$;
 
 -- One business's AI images, newest first, for the super admin's Usage
@@ -2703,6 +2708,11 @@ create table if not exists public.render_jobs (
   feedback jsonb                          -- "Something's wrong" (Step 9)
 );
 create index if not exists render_jobs_business_time on public.render_jobs (business_id, created_at desc);
+-- §177: how many picture calls brought a picture back (the Worker says, in
+-- render_job_record), and whether the job's one picture was given back
+-- because none did ("Nothing was used from your limit", spec Step 7).
+alter table public.render_jobs add column if not exists pictures_made int not null default 0;
+alter table public.render_jobs add column if not exists picture_refunded boolean not null default false;
 alter table public.render_jobs enable row level security;
 drop policy if exists "Business can read own render_jobs" on public.render_jobs;
 create policy "Business can read own render_jobs" on public.render_jobs
@@ -2880,6 +2890,7 @@ set search_path = public
 as $$
 declare
   j public.render_jobs;
+  made boolean;
 begin
   if p_kind not in ('picture', 'inspector') then raise exception 'Unknown call kind %', p_kind; end if;
   if p_tokens < 0 or p_tokens > 5000000 or p_seconds < 0 or p_seconds > 3600 then raise exception 'Usage out of range'; end if;
@@ -2888,14 +2899,24 @@ begin
     where id = p_job and business_id = public.current_business_id_for_write() and created_by = auth.uid()
     for update;
   if not found then raise exception 'No such picture job'; end if;
+  -- §177: a picture call's p_result says only whether a picture came back.
+  -- A picture that arrives after its job gave the picture back (no picture
+  -- within 2 minutes) takes it again: a picture made is always counted.
+  made := p_kind = 'picture' and coalesce((p_result->>'image')::boolean, false);
   update public.render_jobs set
     tokens = tokens + p_tokens,
     calls = calls || jsonb_build_array(jsonb_build_object(
       'kind', p_kind, 'model', left(p_model, 120), 'tokens', p_tokens, 'seconds', p_seconds, 'at', now())),
-    checks = case when p_result is null then checks else checks || jsonb_build_array(p_result) end
+    checks = case when p_result is null or p_kind <> 'inspector' then checks else checks || jsonb_build_array(p_result) end,
+    pictures_made = pictures_made + made::int,
+    picture_refunded = picture_refunded and not made
   where id = j.id;
   insert into public.ai_usage_events (business_id, user_id, kind, images, tokens, model, job_id)
     values (j.business_id, auth.uid(), 'image', 0, p_tokens, left(p_model, 120), j.id);
+  if made and j.picture_refunded then
+    insert into public.ai_usage_events (business_id, user_id, kind, images, tokens, model, job_id)
+      values (j.business_id, auth.uid(), 'image', 1, 0, 'render-job:' || j.mode, j.id);
+  end if;
 end $$;
 
 -- The browser's record of the job as it runs: only these keys, each
@@ -2939,6 +2960,38 @@ begin
   if p_status not in ('done', 'failed', 'interrupted') then raise exception 'Unknown job status %', p_status; end if;
   if j.status <> 'running' then return; end if;
   update public.render_jobs set status = p_status, finished_at = now() where id = j.id;
+  -- §177: a job that failed without any picture coming back gives its one
+  -- picture back. Only the Worker's record says a picture came back, so
+  -- the browser can't get a picture free by calling this. The tokens its
+  -- calls used still count.
+  if p_status = 'failed' and j.pictures_made = 0 then
+    delete from public.ai_usage_events
+      where job_id = j.id and business_id = j.business_id and images = 1 and model like 'render-job:%';
+    update public.render_jobs set picture_refunded = true where id = j.id;
+  end if;
+end $$;
+
+-- §177: which picture of a job is the one shown (is_final), and what its
+-- check found. The business's picture lists show final pictures only. The
+-- first picture to arrive is saved as final and "not checked", so a
+-- closed tab still leaves a picture; this moves final to the better one.
+create or replace function public.render_job_choose(p_job text, p_render text, p_check_status text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  j public.render_jobs := public.render_job_mine(p_job);
+begin
+  if p_check_status not in ('matches', 'has_faults', 'not_checked') then raise exception 'Unknown check status %', p_check_status; end if;
+  if not exists (select 1 from public.design_renders where id = p_render and job_id = j.id and business_id = j.business_id) then
+    raise exception 'No such picture in this job';
+  end if;
+  update public.design_renders set
+    is_final = (id = p_render),
+    check_status = case when id = p_render then p_check_status else check_status end
+  where job_id = j.id and business_id = j.business_id;
 end $$;
 
 revoke execute on function public.render_job_typical_tokens(text, text) from public, anon, authenticated;
@@ -2948,12 +3001,14 @@ revoke execute on function public.render_job_claim(text, text) from public, anon
 revoke execute on function public.render_job_record(text, text, bigint, numeric, text, jsonb) from public, anon;
 revoke execute on function public.render_job_update(text, jsonb) from public, anon;
 revoke execute on function public.render_job_finish(text, text) from public, anon;
+revoke execute on function public.render_job_choose(text, text, text) from public, anon;
 grant execute on function public.render_job_caps(text) to authenticated;
 grant execute on function public.render_job_start(text, text, text, text) to authenticated;
 grant execute on function public.render_job_claim(text, text) to authenticated;
 grant execute on function public.render_job_record(text, text, bigint, numeric, text, jsonb) to authenticated;
 grant execute on function public.render_job_update(text, jsonb) to authenticated;
 grant execute on function public.render_job_finish(text, text) to authenticated;
+grant execute on function public.render_job_choose(text, text, text) to authenticated;
 
 -- ============================================================
 -- KNOWN PROBLEMS (§173)

@@ -407,7 +407,7 @@ Press **Present** in the top bar (on a phone: **…** → **Present to customer*
 3. Choose **Bare** or **Styled**, then press **Make image**.
 4. Wait 20–60 seconds; the picture opens when it's ready.
 
-Every picture is kept under **Images** in the 3D tab, with **Download**.
+Every picture is kept under **Images** in the 3D tab, with **Download**. If your business has **Self-checking pictures**, choose **Checked picture** (1–3 minutes, compared with your design) or **Quick picture** first; look at the line under it (**Matches your design**, **2 things to look at** or **Not checked**) before sending it.
 
 ### 69. can I move or edit cabinets in 3D
 

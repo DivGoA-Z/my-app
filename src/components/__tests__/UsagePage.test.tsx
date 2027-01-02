@@ -9,7 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { fetchBusinessRenders, saveAiServices } from '../../lib/usageAdmin';
+import { fetchBusinessRenders, fetchMyAiServices, saveAiServices } from '../../lib/usageAdmin';
 import { UsagePage } from '../admin/UsagePage';
 import { ClientsPage } from '../admin/ClientsPage';
 import { useAuthStore } from '../../store/authStore';
@@ -25,6 +25,7 @@ vi.mock('../../lib/usageAdmin', async (importOriginal) => {
       used: { images_day: 12, images_week: 12, images_month: 300, tokens_day: 0, tokens_week: 90000, tokens_month: 120000 },
       // Wednesday noon, India time.
       now: new Date('2026-11-04T12:00:00+05:30'),
+      typicalTokens: { checked: 100000, quick: 20000 },
     })),
     fetchBusinessRenders: vi.fn(async () => [
       {
@@ -87,6 +88,15 @@ describe('Usage page', () => {
     expect(screen.queryByRole('heading', { name: 'Default limits' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Clients' })).toBeNull();
     expect(screen.queryByText('Sharma Kitchens')).toBeNull();
+  });
+
+  it('with Self-checking pictures on, says what’s left in pictures (§177)', async () => {
+    vi.mocked(fetchMyAiServices).mockResolvedValue({ help: true, images: true, design_agent: false, self_check: true });
+    render(<UsagePage />);
+    // All 300 pictures of the month are used: that's the tightest.
+    expect(await screen.findByText('No checked pictures left this month.')).toBeTruthy();
+    expect(screen.getByText('No quick pictures left this month.')).toBeTruthy();
+    vi.mocked(fetchMyAiServices).mockResolvedValue({ help: true, images: false, design_agent: false, self_check: false });
   });
 
   it('shows which AI services are on for your business, read-only (§170)', async () => {
