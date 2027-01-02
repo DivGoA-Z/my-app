@@ -12,6 +12,7 @@
 //   SUPABASE_URL, SUPABASE_ANON_KEY   the same public values the app uses
 //   GEMINI_API_KEY      Google AI Studio API key, for "Make image" (a Secret, §132)
 //   GEMINI_IMAGE_MODEL  optional; the Gemini image model (default in renderHandler.ts)
+//   GEMINI_JOB_IMAGE_MODEL  optional; Checked/Quick picture's model (§177, default in renderHandler.ts)
 //   GEMINI_CHECK_MODEL  optional; the inspectors' (/api/render/check, §175) and
 //                       Known problems' text model (default in knownProblemHandler.ts)
 

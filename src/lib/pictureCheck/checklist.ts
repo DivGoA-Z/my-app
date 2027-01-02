@@ -63,7 +63,8 @@ const TIER_WORDS = { base: 'Base cabinets', wall: 'Wall cabinets', tall: 'Tall u
 // unnoticed (Step 0, Neha Verma's kitchen).
 function specialFront(c: CabinetEntry): string | null {
   const s = c.fronts.summary.toLowerCase();
-  if (s.includes('glass')) return `with ${s.match(/[\w ]*glass/)?.[0]?.trim() ?? 'glass'} doors`;
+  // "1 glass" read "with 1 glass doors" (2 Jan 2027): say the kind of glass only.
+  if (s.includes('glass')) return `with ${(s.match(/[\w ]*glass/)?.[0] ?? 'glass').replace(/\d+/g, '').trim()} doors`;
   if (s.includes('tambour') || s.includes('roll-up')) return 'with a roll-up tambour shutter';
   if (c.fronts.openShelves > 0 && c.fronts.panels.length === 0) return 'with open shelves';
   return null;

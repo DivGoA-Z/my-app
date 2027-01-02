@@ -79,6 +79,7 @@ function helpDevRelay(): Plugin {
         const response = await handleRender(request, {
           GEMINI_API_KEY: geminiKey,
           GEMINI_IMAGE_MODEL: process.env.GEMINI_IMAGE_MODEL || fileEnv.GEMINI_IMAGE_MODEL,
+          GEMINI_JOB_IMAGE_MODEL: process.env.GEMINI_JOB_IMAGE_MODEL || fileEnv.GEMINI_JOB_IMAGE_MODEL,
           SUPABASE_URL: fileEnv.VITE_SUPABASE_URL,
           SUPABASE_ANON_KEY: fileEnv.VITE_SUPABASE_ANON_KEY,
         })

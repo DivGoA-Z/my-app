@@ -22,6 +22,10 @@ export interface RenderEnv extends SupabaseEnv {
   // Configurable so the model can change without a code change. Starts on
   // the Pro image model ("Nano Banana Pro"), the user's choice (§132).
   GEMINI_IMAGE_MODEL?: string;
+  // §177: the model for a self-checking job's pictures (checked and
+  // quick), separate so switching it never changes Make image with the
+  // switch off. Defaults to the one Step 0 measured.
+  GEMINI_JOB_IMAGE_MODEL?: string;
   // The US-pinned Durable Object that makes the call (§135); absent in
   // tests and the dev server, which call Google directly.
   GEMINI_PROXY?: GeminiProxyNamespace;
@@ -31,6 +35,11 @@ export interface RenderEnv extends SupabaseEnv {
 // preview as shut down on 25 June 2026 (our key still listed it that day),
 // replaced by the same model without "-preview".
 export const DEFAULT_IMAGE_MODEL = 'gemini-3-pro-image';
+// Step 0 (docs/PICTURE_CHECK_SPIKE.md) measured checked pictures, their
+// time and cost on this model; the live GEMINI_IMAGE_MODEL was the older
+// Flash model, whose pictures on the first checked press (2 Jan 2027)
+// left out whole cabinet runs and enlarged the window.
+export const DEFAULT_JOB_IMAGE_MODEL = 'gemini-nano-banana-3';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 export type RenderPart = { text: string } | { image: { mimeType: string; data: string } };
@@ -144,7 +153,7 @@ export async function handleRender(request: Request, env: RenderEnv): Promise<Re
     if (!allowance.allowed) return json(429, allowance.reason ?? 'Your business has reached its image limit.');
   }
 
-  const model = env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
+  const model = jobId ? env.GEMINI_JOB_IMAGE_MODEL || DEFAULT_JOB_IMAGE_MODEL : env.GEMINI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
   const started = Date.now();
   // A job's call is always recorded on the job, picture or not, so what it
   // used counts and a job that got no picture can give its picture back.

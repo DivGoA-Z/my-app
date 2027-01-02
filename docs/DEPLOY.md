@@ -297,6 +297,11 @@ business's limits, which you set on the **Usage** page.
      shut down). For the cheaper
      Flash model, `gemini-2.5-flash-image`. Check AI Studio for current
      names.
+   - optional `GEMINI_JOB_IMAGE_MODEL` (§177): the model for **Checked
+     picture** and **Quick picture** (Self-checking pictures on). Default
+     `gemini-nano-banana-3`, the model Step 0 measured. Separate from
+     `GEMINI_IMAGE_MODEL`, so Make image with the switch off never
+     changes.
    - For a branch preview, add `GEMINI_API_KEY` as a preview **Secret**
      too.
 5. On **Usage**, set the defaults, and any business's own limits.

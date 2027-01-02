@@ -149,12 +149,30 @@ const ANCHOR_KINDS = new Set<ItemKind>(['hob', 'sink', 'fridge', 'chimney', 'tal
 const BUILT_IN = /cabinet|cupboard|drawer|shel(f|ves)|shutter|tambour|counter|worktop|backsplash|splash|tile|wall|floor|ceiling|handle|knob|pull|plinth|skirting|cornice|trim|panel|door|window|view|greenery|tree|outside|light|lamp|fixture|bulb|strip|switch|socket|outlet|sink|tap|faucet|hob|stove|burner|chimney|hood|oven|microwave|fridge|refrigerator|dishwasher|purifier|stool|chair|pendant|beam|pillar|column/i;
 const LIVING = /\b(person|man|woman|child|people|dog|cat|bird|animal|pet)\b/i;
 const SWITCH_PLATE = /switch|socket|outlet/i;
-const PROP_STOPWORDS = new Set(['a', 'an', 'the', 'with', 'small', 'wooden', 'folded', 'potted', 'of', 'and']);
+const PROP_STOPWORDS = new Set(['a', 'an', 'the', 'with', 'small', 'wooden', 'folded', 'of', 'and']);
+// Words an inspector uses for a styled prop that the prop list doesn't:
+// the first live press called "a small potted herb" a "potted plant".
+const PROP_SAME = new Map([
+  ['plant', 'herb'],
+  ['plants', 'herb'],
+  ['basil', 'herb'],
+  ['spoon', 'spoons'],
+  ['utensils', 'utensil'],
+  ['cloth', 'towel'],
+  ['napkin', 'towel'],
+  ['chopping', 'cutting'],
+]);
 
 // A styled prop: shares a real word with one of STYLED_PROPS
 // ("potted herb plant" ↔ "a small potted herb").
 function allowedProp(what: string, allowed: string[]): boolean {
-  const words = new Set(what.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && !PROP_STOPWORDS.has(w)));
+  const words = new Set(
+    what
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter((w) => w.length > 2 && !PROP_STOPWORDS.has(w))
+      .map((w) => PROP_SAME.get(w) ?? w)
+  );
   return allowed.some((p) =>
     p
       .toLowerCase()
@@ -391,9 +409,9 @@ export function judgePicture(input: JudgeInput): Verdict {
     const [label, finish] = line.words.includes(': ') ? [line.words.slice(0, line.words.indexOf(': ')), line.words.slice(line.words.indexOf(': ') + 2)] : [line.words, 'the design'];
     const boxes = itemBoxes(line.itemIds);
     if (l.verdict === 'different') {
-      add({ key: `look:${l.id}`, severity: line.severity, category: 'look', words: `${label} looks different from ${finish}.`, itemIds: line.itemIds, boxes, rank: line.severity === 'must' ? 4 : 5 });
+      add({ key: `look:${l.id}`, severity: line.severity, category: 'look', words: `${label}: not as in the design (${finish}).`, itemIds: line.itemIds, boxes, rank: line.severity === 'must' ? 4 : 5 });
     } else if (l.verdict === 'near') {
-      add({ key: `look:${l.id}`, severity: 'minor', category: 'look', words: `${label} is a slightly different shade from ${finish}.`, itemIds: line.itemIds, boxes, rank: 5 });
+      add({ key: `look:${l.id}`, severity: 'minor', category: 'look', words: `${label}: a slightly different shade from the design (${finish}).`, itemIds: line.itemIds, boxes, rank: 5 });
     } else {
       add({ key: `unsure:look:${l.id}`, severity: 'minor', category: 'unsure', words: `Couldn’t tell: ${label.toLowerCase()}.`, itemIds: line.itemIds, boxes, rank: 5 });
     }
@@ -402,8 +420,8 @@ export function judgePicture(input: JudgeInput): Verdict {
     const line = checklist.runs.find((x) => x.wall === r.wall);
     if (!line || r.verdict === 'same') continue;
     const boxes = itemBoxes(line.itemIds);
-    if (r.verdict === 'different') add({ key: `run:${r.wall}`, severity: 'must', category: 'run', words: `The units on the ${r.wall} are different from the design.`, itemIds: line.itemIds, boxes, rank: 4 });
-    else add({ key: `unsure:run:${r.wall}`, severity: 'minor', category: 'unsure', words: `Couldn’t tell: the units on the ${r.wall}.`, itemIds: line.itemIds, boxes, rank: 5 });
+    if (r.verdict === 'different') add({ key: `run:${r.wall}`, severity: 'must', category: 'run', words: `The ${runWords(r.wall)} are different from the design.`, itemIds: line.itemIds, boxes, rank: 4 });
+    else add({ key: `unsure:run:${r.wall}`, severity: 'minor', category: 'unsure', words: `Couldn’t tell: the ${runWords(r.wall)}.`, itemIds: line.itemIds, boxes, rank: 5 });
   }
 
   // ---- Bent, melted or impossible shapes: their own box, so they can be patched.
@@ -484,6 +502,12 @@ export function judgePicture(input: JudgeInput): Verdict {
   const checkedThings = new Set(checklist.counts.flatMap((c) => c.itemIds)).size + checklist.looks.length + checklist.runs.length + checklist.knownProblems.length + 1; // + the light
   return { checked: true, layoutWrong, looksFake, lightingWrong, fakeSigns, lightSigns, faults: ordered(faults), checkedThings };
 }
+
+// "north wall, lower units" → "lower units on the north wall".
+const runWords = (wall: string) => {
+  const m = wall.match(/^(.*wall), (.*)$/);
+  return m ? `${m[2]} on the ${m[1]}` : `units on the ${wall}`;
+};
 
 const LIGHT_WORDS: Record<LightSign, string> = {
   designed_light_off: 'a light in the design is missing or off',

@@ -10370,6 +10370,29 @@ off, Make image is exactly as before.
   within 60 s of the first." A business never sees them: they're for
   tuning, and the words are technical.
 
+**Third real press (2 Jan, live): checked for the first time, "15 things to
+look at".**
+- Two pictures in 12 s, four inspector calls (17–32 s each, all inside
+  the new 60 s), 64 s from press to result, 75k tokens.
+- The list was mostly right: the chosen picture dropped the upper units
+  above the window, enlarged the strip window, and got the chimney and
+  hob sizes wrong. Both pictures were layout-wrong; the other even
+  changed the camera.
+- **The pictures were poor because the live `GEMINI_IMAGE_MODEL` is
+  `gemini-2.5-flash-image`** (PICTURE_CHECK_SPIKE.md, "Model default").
+  Step 0's times, costs and pictures were on `gemini-nano-banana-3`.
+  **A job's pictures now use `GEMINI_JOB_IMAGE_MODEL`, default
+  `gemini-nano-banana-3`.** Make image with the switch off keeps its own
+  model, so nothing changes for other businesses.
+- **Two wrong faults fixed:**
+  - "potted plant" was called an extra though Styled allows "a small
+    potted herb". Prop words now match (`PROP_SAME`: plant to herb,
+    napkin to towel…), and "potted" counts.
+  - The wording: "Wall cabinets with 1 glass doors looks different
+    from…" now reads "Wall cabinets with glass doors: not as in the design
+    (beige matte paint).", and "The units on the west wall, lower units…"
+    reads "The lower units on the west wall…".
+
 **Tested:**
 - `runJob.test.ts` (10, fake timers): two pictures, each saved as it
   arrives, the better shown; a tie; the 60 s wait; one failed; an

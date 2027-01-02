@@ -1,6 +1,6 @@
 // "Make image" relay (§132).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_IMAGE_MODEL, geminiRequest, handleRender, usageFromGeminiReply, validateRenderBody } from './renderHandler';
+import { DEFAULT_IMAGE_MODEL, DEFAULT_JOB_IMAGE_MODEL, geminiRequest, handleRender, usageFromGeminiReply, validateRenderBody } from './renderHandler';
 
 const env = { GEMINI_API_KEY: 'g-key', SUPABASE_URL: 'https://sb.example', SUPABASE_ANON_KEY: 'anon' };
 const body = { parts: [{ text: 'Make the kitchen photo.' }, { image: { mimeType: 'image/png', data: 'iVBOR' } }], aspectRatio: '16:9' };
@@ -130,7 +130,16 @@ describe('a picture in a job', () => {
     const res = await handleRender(ask(inJob), env);
     expect(res.status).toBe(200);
     expect(usage).toEqual([]);
-    expect(record).toEqual([{ p_job: 'job-1', p_kind: 'picture', p_tokens: 3090, p_seconds: expect.any(Number), p_model: DEFAULT_IMAGE_MODEL, p_result: { image: true } }]);
+    expect(record).toEqual([{ p_job: 'job-1', p_kind: 'picture', p_tokens: 3090, p_seconds: expect.any(Number), p_model: DEFAULT_JOB_IMAGE_MODEL, p_result: { image: true } }]);
+  });
+  it('uses the job’s own model, whatever Make image uses', async () => {
+    const { f } = jobWorld(() => new Response(geminiReply));
+    await handleRender(ask(inJob), { ...env, GEMINI_IMAGE_MODEL: 'gemini-2.5-flash-image' });
+    expect(f.mock.calls.some(([u]) => String(u).includes(`/models/${DEFAULT_JOB_IMAGE_MODEL}:generateContent`))).toBe(true);
+    vi.restoreAllMocks();
+    const g = jobWorld(() => new Response(geminiReply));
+    await handleRender(ask(inJob), { ...env, GEMINI_JOB_IMAGE_MODEL: 'gemini-3-pro-image' });
+    expect(g.f.mock.calls.some(([u]) => String(u).includes('/models/gemini-3-pro-image:generateContent'))).toBe(true);
   });
   it('a refused claim spends nothing', async () => {
     const { f, record } = jobWorld(

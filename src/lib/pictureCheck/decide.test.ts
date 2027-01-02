@@ -179,6 +179,9 @@ describe('4.1 and 4.5: each fault', () => {
     const bare = judge({ blind: things });
     expect(keys(bare, 'must').sort()).toEqual(['extra:other:a cat', 'extra:other:electric kettle', 'extra:other:wooden cutting board']);
     const styled = judge({ blind: things, checklist: checklistWith({ allowedExtras: STYLED_PROPS.split(', ') }) });
+    // The first live press's words for "a small potted herb".
+    const plant = judge({ blind: (b) => b.other_objects.push({ what: 'small potted plant', box: null, sure: true }), checklist: checklistWith({ allowedExtras: STYLED_PROPS.split(', ') }) });
+    expect(plant.faults).toEqual([]);
     expect(keys(styled, 'must').sort()).toEqual(['extra:other:a cat', 'extra:other:electric kettle']);
     expect(judge({ blind: (b) => b.other_objects.push({ what: 'a vase', box: null, sure: false }) }).faults[0].severity).toBe('minor');
   });
@@ -204,7 +207,8 @@ describe('4.1 and 4.5: each fault', () => {
     });
     // Equal in importance, so the bigger one first.
     expect(keys(v, 'must')).toEqual(['run:north wall, lower units', 'look:countertop']);
-    expect(v.faults[1].words).toBe('Countertop looks different from Black Galaxy granite.');
+    expect(v.faults[0].words).toBe('The lower units on the north wall are different from the design.');
+    expect(v.faults[1].words).toBe('Countertop: not as in the design (Black Galaxy granite).');
   });
   it('Minor: a slightly different shade, the handles, more than 2 switch plates, anything unsure', () => {
     const v = judge({
@@ -217,10 +221,10 @@ describe('4.1 and 4.5: each fault', () => {
     });
     expect(itemFaults(v)).toEqual([]);
     expect(v.faults.map((f) => f.words).sort()).toEqual([
-      'Base cabinets is a slightly different shade from walnut laminate.',
-      'Handles looks different from black matte bar.',
+      'Base cabinets: a slightly different shade from the design (walnut laminate).',
+      'Handles: not as in the design (black matte bar).',
       'There are 3 switch plates; 2 plain ones are allowed.',
-      'Couldn’t tell: the units on the north wall, lower units.',
+      'Couldn’t tell: the lower units on the north wall.',
     ].sort());
     expect(itemFaults(judge({ blind: (b) => b.other_objects.push({ what: 'switch plate', box: null, sure: true }, { what: 'socket', box: null, sure: true }) }))).toEqual([]);
   });
