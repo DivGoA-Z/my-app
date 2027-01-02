@@ -6,6 +6,7 @@ import { handleHelp } from './worker/helpHandler.ts'
 import { handleRender } from './worker/renderHandler.ts'
 import { handleKnownProblemRewrite } from './worker/knownProblemHandler.ts'
 import { handleCheck } from './worker/checkHandler.ts'
+import { handlePatch } from './worker/patchHandler.ts'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -100,6 +101,26 @@ function helpDevRelay(): Plugin {
         const response = await handleCheck(request, {
           GEMINI_API_KEY: process.env.GEMINI_API_KEY || fileEnv.GEMINI_API_KEY,
           GEMINI_CHECK_MODEL: process.env.GEMINI_CHECK_MODEL || fileEnv.GEMINI_CHECK_MODEL,
+          SUPABASE_URL: fileEnv.VITE_SUPABASE_URL,
+          SUPABASE_ANON_KEY: fileEnv.VITE_SUPABASE_ANON_KEY,
+        })
+        res.statusCode = response.status
+        response.headers.forEach((v: string, k: string) => res.setHeader(k, v))
+        res.end(Buffer.from(await response.arrayBuffer()))
+      })
+      // The repairs' masked edit (§178), the same way.
+      server.middlewares.use('/api/render/patch', async (req, res) => {
+        const chunks: Buffer[] = []
+        for await (const c of req) chunks.push(c as Buffer)
+        const fileEnv = loadEnv('development', import.meta.dirname, '')
+        const request = new Request('http://localhost/api/render/patch', {
+          method: req.method,
+          headers: { 'content-type': 'application/json', authorization: String(req.headers.authorization ?? '') },
+          body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
+        })
+        const response = await handlePatch(request, {
+          GEMINI_API_KEY: process.env.GEMINI_API_KEY || fileEnv.GEMINI_API_KEY,
+          GEMINI_PATCH_MODEL: process.env.GEMINI_PATCH_MODEL || fileEnv.GEMINI_PATCH_MODEL,
           SUPABASE_URL: fileEnv.VITE_SUPABASE_URL,
           SUPABASE_ANON_KEY: fileEnv.VITE_SUPABASE_ANON_KEY,
         })

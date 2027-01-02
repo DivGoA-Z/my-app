@@ -13,6 +13,10 @@ import { fetchBusinessRenders, type AdminRender } from '../../lib/usageAdmin';
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
+// §178: which picture of a self-checking job it was (spec Step 8's words).
+const ATTEMPT_WORDS: Record<string, string> = { 'start-a': 'Start A', 'start-b': 'Start B', 'turn-1': 'Turn 1', 'turn-2': 'Turn 2', 'turn-2-light': 'Turn 2, light' };
+const attemptLabel = (r: AdminRender) => (r.attempt ? `${ATTEMPT_WORDS[r.attempt] ?? r.attempt}${r.isFinal ? ' · shown' : ''}` : null);
+
 const caption = (r: AdminRender) => [r.clientName ?? 'Customer removed', r.designName].filter(Boolean).join(' · ');
 
 export function BusinessImages({ businessId, businessName }: { businessId: string; businessName: string }) {
@@ -51,6 +55,7 @@ export function BusinessImages({ businessId, businessName }: { businessId: strin
               {when(r.createdAt)} · {r.cameraLabel ?? 'View'}
               {r.styling ? ` · ${r.styling === 'styled' ? 'Styled' : 'Bare'}` : ''}
             </span>
+            {attemptLabel(r) && <span className="truncate px-2 pb-2 -mt-1 text-[12px] font-medium">{attemptLabel(r)}</span>}
           </button>
         ))}
       </div>
@@ -64,6 +69,7 @@ export function BusinessImages({ businessId, businessName }: { businessId: strin
                   {businessName} · {when(open.createdAt)} · {open.cameraLabel ?? 'View'}
                   {open.styling ? ` · ${open.styling === 'styled' ? 'Styled' : 'Bare'}` : ''}
                   {open.model ? ` · ${open.model}` : ''}
+                  {attemptLabel(open) ? ` · ${attemptLabel(open)}` : ''}
                 </DialogDescription>
               </DialogHeader>
               <img src={open.imageUrl} alt={`AI image for ${caption(open)}`} className="w-full rounded-xl border border-border" />

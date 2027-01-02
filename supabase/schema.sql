@@ -2527,7 +2527,9 @@ begin
   return coalesce((
     select jsonb_agg(to_jsonb(x) order by x.created_at desc)
     from (
+      -- §178: a self-checking job's every picture, with which it was.
       select r.id, r.created_at, r.camera_label, r.styling, r.model, r.image_url,
+             r.job_id, r.attempt, r.is_final, r.check_status,
              p.client_name, l.name as design_name
       from public.design_renders r
       left join public.projects p on p.id = r.project_id

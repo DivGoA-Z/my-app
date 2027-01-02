@@ -6,7 +6,7 @@ snapshot, not a history. The reasoning is in `docs/DECISIONS-INDEX.md`
 (one line per decision, with `§` pointers into `docs/DECISIONS.md`), and
 the history is in `git log`.
 
-**Last updated:** 2 Jan 2027 (§152–§177 added; earlier sections not
+**Last updated:** 2 Jan 2027 (§152–§178 added; earlier sections not
 re-checked). Everything is on `main`.
 
 ---
@@ -140,7 +140,9 @@ re-checked). Everything is on `main`.
   picture** / **Quick picture** beside Make image where the switch is on,
   two pictures checked and the better shown with "Matches your design",
   "N things to look at" or "Not checked". Not yet seen in a browser or
-  pressed for real. Step 8 (up to two turns of repairs) is next.
+  pressed for real. Step 8 built (§178): up to two turns of repairs
+  (patch, relight, redo), each checked and kept or undone; not yet seen
+  in a browser. Step 9 ("Something's wrong") is next.
 - **Setup screen** (§167) on a new business's first sign-in: business
   details → main rates (board per sheet) → catalogue → fitting a wall →
   done. Skippable; comes back until finished; existing businesses never
@@ -192,6 +194,9 @@ Home, Customers, the app shell and catalogue duplicates. 3D and 2D drawing is
 still checked by eye.
 
 ## Your to-dos before using this branch
+
+0. **From 2 Jan, Step 8 (§178):** re-run `supabase/schema.sql` (only the
+   owner's Clients → Images labels need it).
 
 0. **From 2 Jan, Step 7 (§177):** re-run `supabase/schema.sql` BEFORE
    pushing (Checked picture needs `render_job_choose`), then

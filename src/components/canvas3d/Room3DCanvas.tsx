@@ -115,6 +115,9 @@ import { judgePicture } from '../../lib/pictureCheck/decide';
 import { checkPicture, type CheckImage } from '../../lib/pictureCheck/runInspectors';
 import { chooseRender, finishJob, startJob, updateJob } from '../../lib/pictureCheck/jobs';
 import { runCheckedJob, runQuickJob, STEP_WORDS } from '../../lib/pictureCheck/runJob';
+import { patchPicture, relightParts, restoreAreas } from '../../lib/pictureCheck/repairImages';
+import { patchText, redoText, relightText, type ItemIds } from '../../lib/pictureCheck/repair';
+import type { Fault } from '../../lib/pictureCheck/decide';
 import { picturesLeft, picturesLeftWords, PERIOD_WORDS, type PictureChoice } from '../../lib/pictureCheck/limits';
 import type { InventorySection } from '../inventory/InventoryManager';
 import { ItemMapDialog, type ItemMapCapture } from './ItemMapDialog';
@@ -479,6 +482,10 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
   // §177: Checked picture or Quick picture. Starts on Checked every time
   // the editor opens, so nobody stays on Quick by accident.
   const [pictureChoice, setPictureChoice] = useState<PictureChoice>('checked');
+  // §178 (spec Step 8): the software owner's test of the repairs. The
+  // starting pictures' checks also report the biggest clearly visible
+  // appliance as missing, so turn 1 patches it. Never saved, off on open.
+  const [forceFault, setForceFault] = useState(false);
   // What's left, in pictures; read again after every press.
   const [usage, setUsage] = useState<MyUsage | null>(null);
   const [usageRead, setUsageRead] = useState(0);
@@ -627,7 +634,16 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
             .slice(0, 6),
         }
       : null;
-    return { main, brief, images, missingSwatches, checklist, summary, inspector, notes: checklist ? qualityNotes(checklist) : [], aspect: nearestAspect(widthPx, heightPx) };
+    // §178: the item map's pixels, for the repairs' masks.
+    const itemIds: ItemIds | null = shot.itemMap
+      ? {
+          width: shot.itemMap.widthPx,
+          height: shot.itemMap.heightPx,
+          ids: decodeItemMap(shot.itemMap.rgba, shot.itemMap.tags.length),
+          tagIndex: new Map(shot.itemMap.tags.map((t, i) => [t, i + 1])),
+        }
+      : null;
+    return { main, brief, images, missingSwatches, checklist, summary, inspector, itemIds, notes: checklist ? qualityNotes(checklist) : [], aspect: nearestAspect(widthPx, heightPx) };
   }
 
   // "See prompt" (§137): exactly what Make image would send, as text.
@@ -819,6 +835,19 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
         saveRender({ businessId, layoutId, projectId: currentProjectId, cameraLabel, styling: briefStyling, made, prompt, job: { jobId, attempt, isFinal: first, checkStatus: first ? 'not_checked' : null } });
       const finish = (status: 'done' | 'failed') => finishJob(jobId, status);
       let result;
+      // A plain name for an item in a repair's words ("chimney", "window").
+      const describeForRepair = (tag: string) => {
+        const kind = checklist.counts.find((c) => c.itemIds.includes(tag))?.kind;
+        return kind ? kind.replace('_', ' ') : describeItemTag(tag).split(' · ')[1] ?? 'item';
+      };
+      const forcedTag = forceFault && isSuperAdmin
+        ? summary.items
+            .filter((i) => i.kind === 'appliance' && i.visibility === 'clear' && i.box1000)
+            .sort((a, b) => b.pixels - a.pixels)[0]
+        : undefined;
+      const forced: Fault | null = forcedTag
+        ? { key: `missing:forced:${forcedTag.tag}`, severity: 'must', category: 'missing', words: `(Test) The ${describeForRepair(forcedTag.tag)} is missing.`, itemIds: [forcedTag.tag], boxes: [forcedTag.box1000!], mask: 'item', grow: 0.02, rank: 1 }
+        : null;
       if (checked) {
         await updateJob(jobId, { checklist, known_problems: checklist.knownProblems });
         result = await runCheckedJob({
@@ -836,7 +865,22 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
             });
             const why = Object.entries(c.errors).map(([k, e]) => `${k}: ${e}`).join('; ');
             if (why) console.error('picture check', attempt, why);
-            return { ...judgePicture({ checklist, summary, blind: c.blind, compare: c.compare }), ...(why ? { why } : {}) };
+            const v = { ...judgePicture({ checklist, summary, blind: c.blind, compare: c.compare }), ...(why ? { why } : {}) };
+            if (forced && attempt.startsWith('start') && v.checked) v.faults = [forced, ...v.faults];
+            return v;
+          },
+          repair: {
+            patch: (before, faults) =>
+              patchPicture(before, faults, {
+                jobId,
+                items: inputs.itemIds,
+                colourPreview: inspector.colour,
+                finishesFor: (fs) => inspector.finishPhotos.filter((p) => fs.some((f) => checklist.looks.some((l) => l.itemIds.some((t) => f.itemIds.includes(t)) && !!p.label && l.words.includes(p.label)))),
+                text: (fs) => patchText(fs, checklist, (tag) => describeForRepair(tag)),
+              }),
+            restore: restoreAreas,
+            relight: (before, v, spoiled) => makeRender(relightParts(before, inspector.colour, relightText(checklist.lightPlan.words, [...v.lightSigns, ...v.fakeSigns], spoiled)), inputs.aspect, jobId),
+            redo: (faults) => makeRender([...parts, { text: redoText(faults) }], inputs.aspect, jobId),
           },
           choose: (renderId, status) => chooseRender(jobId, renderId, status),
           record: (patch) => updateJob(jobId, patch),
@@ -1166,6 +1210,13 @@ export function Room3DCanvas({ widthMm, depthMm, wallView, inspectorOverlay = fa
             <Button variant="outline" size="touch" onClick={handleItemMap} disabled={!currentLayout || cameras.length === 0}>
               <Grid2x2 /> Item map
             </Button>
+            {/* §178: the software owner's test of the repairs. */}
+            {selfCheck && (
+              <label className="flex items-center gap-2 text-[13px]" title="The next checked picture's starting checks also say the biggest appliance in view is missing, so the first turn patches it. For testing repairs only.">
+                <input type="checkbox" checked={forceFault} onChange={(e) => setForceFault(e.target.checked)} className="size-4" />
+                Test repairs: pretend an appliance is missing
+              </label>
+            )}
             <Button variant="outline" size="touch" onClick={handleRenderBrief} disabled={!currentLayout}>
               <Download /> Image brief
             </Button>

@@ -10406,3 +10406,73 @@ look at".**
 - `render_jobs_check.sql` check 7 (the give-back, a late picture,
   choose), run on a local Postgres with both checks passing.
 
+## §178 Self-checking pictures, Step 8: up to two turns of improvement (2 Jan 2027)
+
+**What:** after the better starting picture is chosen (§177), the job
+repairs it up to twice (spec 4.6), each repair checked by the same two
+inspectors and kept or undone (4.7).
+- **Turns** (`runJob.ts`, `improve`):
+  - Turn 1 is a patch, relight or redo, or done.
+  - Turn 2 is the items first (a patch of the top 1–2 faults, grown twice
+    as far if already patched, or a redo), then the light.
+  - There is no third turn, and nothing new starts after 5 minutes from
+    the press.
+  - Every picture is saved as it arrives (is_final false), and the shown
+    one is moved with `render_job_choose`.
+  - Each step goes into the job's `decisions`: the faults, groups kept or
+    restored, seams, and what a rejected relight spoiled.
+- **Patch:**
+  - The route is `/api/render/patch` (`worker/patchHandler.ts`). It claims
+    a picture call and uses Step 0's masked edit: the interactions
+    endpoint with base_image and mask, on `gemini-nano-banana-3`
+    (`GEMINI_PATCH_MODEL`).
+  - The ~20 MB reply (a 13 MB thought signature) is never parsed whole.
+    The last `"data"` is the picture (a step's `"type": "model_output"`
+    comes AFTER its content, so it can't be used to find it), and the
+    tokens come from the usage block.
+  - In the browser (`repairImages.ts`, pure rules in `repair.ts`), each
+    fault's area is built (the item-map pixels and/or the inspector's
+    boxes, grown 2–3% of the width) and their union is the mask. The
+    colour preview and the faulty items' finish photos are sent too.
+  - A reply of the same shape is resized; another shape is discarded.
+  - The reply is pasted back: the old picture outside the mask, blended
+    over 12 px inside the grown edge, so everything outside is the old
+    picture byte for byte (PNG, never JPEG).
+  - An area whose 12 px ring differs by over 10/255 is restored before
+    the check. After the check, `judgePatch` keeps or restores each group.
+- **Relight and redo** go through `/api/render` with the job id:
+  - relight: the picture, the colour preview, and `relightText` (the
+    light plan, each sign found turned into what it should be, and what
+    the last rejected relight spoiled);
+  - redo: the original request plus `redoText`, without the rejected
+    picture.
+- **The owner's Clients → Images** labels each job picture "Start A" …
+  "Turn 2, light", with "· shown" on the final one
+  (`admin_business_renders` returns attempt, is_final, check_status).
+- **The developer option** (spec: "if none occurs naturally"): for the
+  software owner, "Test repairs: pretend an appliance is missing" adds a
+  must-fix "missing" fault for the biggest clearly visible appliance to
+  the starting checks, so turn 1 patches it. Never saved; off each time
+  the editor opens.
+
+**Choices the spec left open:**
+- **One fault = one area** in judgePatch. A fault with no area can't be
+  patched and isn't sent. If none of the faults has an area, the patch
+  isn't made at all: the turn fails and the picture stays.
+- **A restored version is saved again** under the same attempt, so the job
+  keeps both the raw patch and the kept one.
+- **A repair that fails, or whose check doesn't finish, changes nothing**
+  and is listed in the owner's grey reasons.
+
+**Tested:** `repair.test.ts` (13): pixels outside the mask identical after
+paste-back; the blend; a seam; a restored area identical to before; resize
+or discard; the words. `patchHandler.test.ts` (8): Step 0's request, the
+20 MB reply cut without parsing, claim, record. `runJob.test.ts` (9 new):
+done at the start; patch then a kept area and a restored one; a rejected
+patch; a relight that moves the window rejected, the patched picture shown;
+a rejected relight named in turn 2; redo; no third turn; the 5-minute stop;
+a failed repair.
+
+**Not yet:** seen in a browser, or a real repair. Needs schema.sql re-run
+(only for the owner's labels; nothing else changed in the database).
+

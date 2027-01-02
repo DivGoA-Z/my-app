@@ -199,6 +199,10 @@ export interface AdminRender {
   imageUrl: string;
   clientName: string | null;
   designName: string | null;
+  // §178: a self-checking job's picture: which one, and whether it was shown.
+  attempt: string | null;
+  isFinal: boolean;
+  jobId: string | null;
 }
 
 export async function fetchBusinessRenders(businessId: string): Promise<AdminRender[]> {
@@ -219,6 +223,9 @@ export async function fetchBusinessRenders(businessId: string): Promise<AdminRen
       image_url: string;
       client_name: string | null;
       design_name: string | null;
+      attempt?: string | null;
+      is_final?: boolean | null;
+      job_id?: string | null;
     }[]
   ).map((r) => ({
     id: r.id,
@@ -229,5 +236,8 @@ export async function fetchBusinessRenders(businessId: string): Promise<AdminRen
     imageUrl: r.image_url,
     clientName: r.client_name,
     designName: r.design_name,
+    attempt: r.attempt ?? null,
+    isFinal: r.is_final ?? true,
+    jobId: r.job_id ?? null,
   }));
 }

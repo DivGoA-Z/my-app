@@ -1,7 +1,7 @@
 // One press, without the screen (§177, spec Step 7): two pictures, saved
 // as they arrive, the better one shown; the waits; a quick picture.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkStatusOf, FIRST_PICTURE_MS, NO_PICTURE, runCheckedJob, runQuickJob, SECOND_PICTURE_MS, STEP_WORDS, type JobDeps } from './runJob';
+import { checkStatusOf, FIRST_PICTURE_MS, JOB_STOP_MS, NO_PICTURE, runCheckedJob, runQuickJob, SECOND_PICTURE_MS, STEP_WORDS, type JobDeps } from './runJob';
 import type { Fault, Verdict } from './decide';
 import type { DesignRender, MadeRender, RenderAttempt } from '../renders';
 
@@ -128,5 +128,109 @@ describe('the line under the picture', () => {
     expect(checkStatusOf(verdict([fault('m', 'minor')]))).toBe('has_faults');
     expect(checkStatusOf(verdict([], false))).toBe('not_checked');
     expect(checkStatusOf(null)).toBe('not_checked');
+  });
+});
+
+// ---- §178: the turns ---------------------------------------------------
+
+describe('up to two turns of repairs', () => {
+  const at = (y: number, x: number): Fault['boxes'][number] => [y, x, y + 50, x + 50];
+  const f = (key: string, over: Partial<Fault> = {}): Fault => ({ ...fault(key), boxes: [at(100, 100)], ...over });
+  // A world with repairs: each call's verdict by attempt, and a log.
+  function repairWorld(verdicts: Partial<Record<RenderAttempt, Verdict>>, over: Partial<import('./runJob').RepairDeps> = {}) {
+    const base = world({}, verdicts);
+    const calls: string[] = [];
+    base.deps.repair = {
+      patch: async (_m, faults) => (calls.push(`patch ${faults.map((x) => x.key).join(',')}`), { made: made('patched'), areas: Object.fromEntries(faults.map((x) => [x.key, new Uint8Array([1])])), seamed: [] }),
+      restore: async (_p, _b, areas) => (calls.push(`restore ${areas.length}`), made('restored')),
+      relight: async (_m, _v, spoiled) => (calls.push(`relight${spoiled.length ? ` spoiled:${spoiled.map((x) => x.key)}` : ''}`), made('relit')),
+      redo: async (faults) => (calls.push(`redo ${faults.map((x) => x.key).join(',')}`), made('redone')),
+      ...over,
+    };
+    base.deps.save = async (_m, a, first) => (base.log.push(`save ${a}${first ? ' first' : ''}`), render(a));
+    return { ...base, calls };
+  }
+  const lighting = (faults: Fault[] = []): Verdict => ({ ...verdict(faults), lightingWrong: true, lightSigns: ['extra_light'] });
+
+  it('matches at the start: no turn is used', async () => {
+    const w = repairWorld({ 'start-a': verdict([]), 'start-b': verdict([f('x')]) });
+    expect(await run(runCheckedJob(w.deps))).toMatchObject({ status: 'matches', render: { id: 'r-start-a' } });
+    expect(w.calls).toEqual([]);
+  });
+
+  it('turn 1 patches 1–3 faults; a fixed one is kept, and turn 2 patches what’s left', async () => {
+    const w = repairWorld({
+      'start-a': verdict([f('a'), f('b', { boxes: [at(600, 600)] })]),
+      'start-b': verdict([f('a'), f('b'), f('c')]),
+      'turn-1': verdict([f('b', { boxes: [at(600, 600)] })]), // a fixed, b not
+      'turn-2': verdict([]),
+    });
+    const r = await run(runCheckedJob(w.deps));
+    // b's area didn't fix b: restored after turn 1, then grown twice as far in turn 2.
+    expect(w.calls).toEqual(['patch a,b', 'restore 1', 'patch b']);
+    expect(r).toMatchObject({ status: 'matches', render: { id: 'r-turn-2' } });
+    expect(w.log).toContain(STEP_WORDS.fixing(2));
+    expect(w.log).toContain(STEP_WORDS.checking);
+  });
+
+  it('a patch that fixes nothing is rejected: the picture before it stays', async () => {
+    const w = repairWorld({ 'start-a': verdict([f('a')]), 'start-b': verdict([f('a'), f('b')]), 'turn-1': verdict([f('a')]), 'turn-2': verdict([f('a')]) });
+    expect(await run(runCheckedJob(w.deps))).toMatchObject({ render: { id: 'r-start-a' }, status: 'has_faults' });
+    expect(w.calls).toEqual(['patch a', 'patch a']);
+  });
+
+  it('a relight that moves the window is rejected, and the patched picture is shown; turn 2 names what it spoiled', async () => {
+    const window = f('opening:opening:win', { category: 'opening', rank: 3 });
+    const w = repairWorld({
+      'start-a': lighting([f('a')]),
+      'start-b': lighting([f('a'), f('b')]),
+      'turn-1': lighting([]), // the patch worked, the light is still wrong
+      'turn-2-light': verdict([window]), // the relight moved the window
+    });
+    const r = await run(runCheckedJob(w.deps));
+    expect(w.calls).toEqual(['patch a', 'relight']);
+    expect(r).toMatchObject({ render: { id: 'r-turn-1' } });
+    expect(w.log).toContain(STEP_WORDS.light);
+  });
+
+  it('a rejected turn-1 relight: turn 2 relights again, naming what it spoiled', async () => {
+    const window = f('opening:opening:win', { category: 'opening', rank: 3 });
+    const w = repairWorld({ 'start-a': lighting(), 'start-b': lighting([f('b')]), 'turn-1': verdict([window]), 'turn-2-light': verdict([]) });
+    expect(await run(runCheckedJob(w.deps))).toMatchObject({ status: 'matches', render: { id: 'r-turn-2-light' } });
+    expect(w.calls).toEqual(['relight', 'relight spoiled:opening:opening:win']);
+  });
+
+  it('layout wrong: redo; a worse redo is rejected', async () => {
+    const wrong = { ...verdict([f('a')]), layoutWrong: true };
+    const w = repairWorld({ 'start-a': wrong, 'start-b': wrong, 'turn-1': { ...verdict([f('a'), f('b')]), layoutWrong: true }, 'turn-2': verdict([f('c')]) });
+    const r = await run(runCheckedJob(w.deps));
+    expect(w.calls).toEqual(['redo a', 'redo a']);
+    expect(r).toMatchObject({ render: { id: 'r-turn-2' } });
+    expect(w.log).toContain(STEP_WORDS.redo);
+  });
+
+  it('a third turn never starts', async () => {
+    const w = repairWorld({ 'start-a': lighting([f('a')]), 'start-b': lighting([f('a'), f('b')]), 'turn-1': lighting([f('a')]), 'turn-2': lighting([f('a')]), 'turn-2-light': lighting([f('a')]) });
+    await run(runCheckedJob(w.deps));
+    expect(w.calls).toEqual(['patch a', 'patch a', 'relight']);
+  });
+
+  it('nothing new starts after 5 minutes from the press', async () => {
+    let t = 0;
+    const w = repairWorld({ 'start-a': verdict([f('a')]), 'start-b': verdict([f('a'), f('b')]) });
+    w.deps.now = () => t;
+    const p = runCheckedJob(w.deps);
+    t = JOB_STOP_MS; // the starts took 5 minutes
+    const r = await run(p);
+    expect(w.calls).toEqual([]);
+    expect((r as { reasons: string[] }).reasons).toContain('Stopped before turn-1: 5 minutes had passed.');
+  });
+
+  it('a repair that fails changes nothing, and says why', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const w = repairWorld({ 'start-a': verdict([f('a')]), 'start-b': verdict([f('a'), f('b')]) }, { patch: async () => Promise.reject(new Error('The image service returned an error (500).')) });
+    const r = await run(runCheckedJob(w.deps));
+    expect(r).toMatchObject({ render: { id: 'r-start-a' }, status: 'has_faults' });
+    expect((r as { reasons: string[] }).reasons).toContain('turn-1 patch failed: The image service returned an error (500).');
   });
 });
