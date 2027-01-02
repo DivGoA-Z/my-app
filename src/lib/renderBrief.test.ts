@@ -130,6 +130,9 @@ describe('colourName', () => {
     expect(colourName('#ffffff')).toBe('white');
     expect(colourName('#f5f3ef')).toBe('off-white');
     expect(colourName('#111111')).toBe('black');
+    // §178: too dark to see its hue (Neha Verma's tambour).
+    expect(colourName('#120101')).toBe('near-black');
+    expect(colourName('#3a0a0a')).toBe('very dark red');
     expect(colourName('#1e3a8a')).toBe('dark blue');
     expect(colourName('#5c3a1e')).toBe('dark brown');
     expect(colourName('#e8dcc4')).toBe('beige');

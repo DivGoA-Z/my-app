@@ -408,10 +408,14 @@ export function judgePicture(input: JudgeInput): Verdict {
     if (!line || l.verdict === 'match') continue;
     const [label, finish] = line.words.includes(': ') ? [line.words.slice(0, line.words.indexOf(': ')), line.words.slice(line.words.indexOf(': ') + 2)] : [line.words, 'the design'];
     const boxes = itemBoxes(line.itemIds);
+    // What the inspector saw, so the line says what's wrong (a "near" on a
+    // glass-door unit was "a slightly different shade" when the inspector
+    // had written "a solid door rather than glass", 2 Jan 2027).
+    const seen = l.seen.trim().replace(/\.$/, '');
     if (l.verdict === 'different') {
-      add({ key: `look:${l.id}`, severity: line.severity, category: 'look', words: `${label}: not as in the design (${finish}).`, itemIds: line.itemIds, boxes, rank: line.severity === 'must' ? 4 : 5 });
+      add({ key: `look:${l.id}`, severity: line.severity, category: 'look', words: seen ? `${label}: ${seen} (the design: ${finish}).` : `${label}: not as in the design (${finish}).`, itemIds: line.itemIds, boxes, rank: line.severity === 'must' ? 4 : 5 });
     } else if (l.verdict === 'near') {
-      add({ key: `look:${l.id}`, severity: 'minor', category: 'look', words: `${label}: a slightly different shade from the design (${finish}).`, itemIds: line.itemIds, boxes, rank: 5 });
+      add({ key: `look:${l.id}`, severity: 'minor', category: 'look', words: seen ? `${label}: close, but ${seen.charAt(0).toLowerCase()}${seen.slice(1)} (the design: ${finish}).` : `${label}: a slightly different shade from the design (${finish}).`, itemIds: line.itemIds, boxes, rank: 5 });
     } else {
       add({ key: `unsure:look:${l.id}`, severity: 'minor', category: 'unsure', words: `Couldn’t tell: ${label.toLowerCase()}.`, itemIds: line.itemIds, boxes, rank: 5 });
     }

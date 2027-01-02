@@ -541,6 +541,10 @@ export function colourName(hex: string | undefined): string | undefined {
     if (l > 0.12) return 'charcoal grey';
     return 'black';
   }
+  // §178: a colour so dark its hue can't be seen. #120101 (a tambour on
+  // Neha Verma's kitchen, black to the eye) was "very dark red", and the
+  // picture check then called its black picture the wrong colour.
+  if (max < 0.1) return 'near-black';
   const hue =
     h < 15 || h >= 345 ? 'red'
     : h < 40 ? (l < 0.45 ? 'brown' : 'orange')

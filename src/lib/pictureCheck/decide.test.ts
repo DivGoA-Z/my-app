@@ -98,7 +98,7 @@ const cleanCompare = (): CompareAnswer => ({
   layout_same: 'yes',
   items: ['appliance:hob', 'appliance:ch', 'appliance:sink', 'opening:win'].map((itemId) => ({ itemId, present: 'yes', fit: 'right', fit_why: '' })),
   runs: [{ wall: 'north wall, lower units', seen_left_to_right: 'sink unit, drawers', verdict: 'same' }],
-  looks: checklist.looks.map((l) => ({ id: l.id, seen: 'as designed', verdict: 'match' })),
+  looks: checklist.looks.map((l) => ({ id: l.id, seen: '', verdict: 'match' })),
   light: { seen: 'daylight and a strip', daylight_side: 'match', colour: 'match' },
   known_problems: checklist.knownProblems.map((k) => ({ id: k.id, seen: '', present: 'no', box: null })),
 });
@@ -197,6 +197,18 @@ describe('4.1 and 4.5: each fault', () => {
     expect(itemFaults(wide)[0]).toMatchObject({ key: 'fit:appliance:hob', category: 'fit', mask: 'item+box' });
     const floating = judge({ compare: (c) => Object.assign(item(c, 'appliance:sink'), { fit: 'wrong', fit_why: 'floats above the counter.' }) });
     expect(itemFaults(floating)[0].words).toBe('The sink doesn’t fit: floats above the counter.');
+  });
+  it('a look says what the inspector saw', () => {
+    const v = judge({
+      compare: (c) => {
+        c.looks[1] = { id: 'cabinets-1', seen: 'Corner base cabinet has a solid matte beige door rather than glass.', verdict: 'near' };
+        c.looks[0] = { id: 'countertop', seen: 'Light grey speckled granite', verdict: 'different' };
+      },
+    });
+    expect(v.faults.map((f) => f.words)).toEqual([
+      'Countertop: Light grey speckled granite (the design: Black Galaxy granite).',
+      'Base cabinets: close, but corner base cabinet has a solid matte beige door rather than glass (the design: walnut laminate).',
+    ]);
   });
   it('a cabinet run, and a colour or material clearly different', () => {
     const v = judge({

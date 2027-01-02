@@ -10476,3 +10476,24 @@ a failed repair.
 **Not yet:** seen in a browser, or a real repair. Needs schema.sql re-run
 (only for the owner's labels; nothing else changed in the database).
 
+**First press after the push (2 Jan): ran the Step 7 code.** It made two
+pictures and four checks, and no "turn-1" entry (the new code always writes
+one). The tab or the deploy was older than the push. Its list raised two
+true lessons:
+- **"Wall cabinets with a roll-up tambour shutter: not as in the design
+  (very dark red…)":**
+  - The tambour's colour is #120101, black to the eye, and `colourName`
+    named it "very dark red".
+  - The inspector, told "very dark red", called the black shutter wrong.
+    The owner judged it right.
+  - Now any colour with every channel under 10% is "near-black". This also
+    changes normal Make image's brief, which is better there too.
+- **"Base cabinets with glass doors: a slightly different shade":**
+  - The inspector had actually written "a solid matte beige door rather
+    than glass", and the design does have clear glass doors. The owner read
+    the line as being about colour, and noticed a missing handle instead.
+  - A look line now quotes what the inspector saw: "…: close, but …
+    (the design: …)" or "…: {seen} (the design: …)".
+  - Handles are one "minor" line for the whole view, not per unit, so a
+    missing handle on one unit isn't checked.
+
