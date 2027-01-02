@@ -10179,7 +10179,9 @@ checklist, through the design agent's login; 1 picture, about ₹3):
   design has just outside the picture. Step 6's rule needs only the blind
   count to call an extra item a fault, so that's enough to catch it.
 - **The answers weren't saved on the job,** because the database was
-  behind (above). Check again after re-running `schema.sql`.
+  behind (above). After the owner re-ran `schema.sql` the same run saved
+  both answers on the job (2 checks, 18,426 tokens; 30.3 s for both, the
+  comparing inspector 29.7 s, close to its 30 s limit: watch it).
 
 **Tested:**
 - **Route tests:**
@@ -10197,3 +10199,68 @@ checklist, through the design agent's login; 1 picture, about ₹3):
   run in three since §169. It looked for "Sent again" in the same tick as an
   async send; it now waits for it.
 
+
+## §176 Self-checking pictures, Step 6: the decision, in plain code (2 Jan 2027)
+
+**What:** `src/lib/pictureCheck/decide.ts`, one pure module holding all of
+section 4 of the spec. Nothing calls it yet (Step 7 does).
+- `judgePicture(checklist, item map, blind answer, compare answer)` gives
+  a **Verdict**: the faults (must-fix or Minor, each with plain words, the
+  item-map tags and boxes that locate it, its mask kind and growth for
+  Step 8, and its rank in the order of importance), plus layout wrong,
+  looks fake, lighting wrong, and the signs behind them.
+- `turn1`, `turn2Items`, `turn2Light`: what to do next (4.6).
+- `betterWhole`, `judgeRelight`, `judgePatch`: which picture to keep (4.7).
+
+**Choices the spec left open, and why:**
+- **A fault has a stable `key`** (`missing:hob:appliance:hob`,
+  `look:countertop`, `known:<id>`), so after a repair the code can tell
+  whether that fault is gone. Faults placed only by a box (an extra
+  object, writing, a broken shape) also count as the same fault when the
+  same kind of fault sits in much the same place (overlap over 30%),
+  because the inspector rewords them ("vase", "flower vase"). A patch is
+  never kept because a fault merely got a new name.
+- **`other_objects` that are part of the room aren't extras:** cabinets,
+  shelves, shutters, surfaces, fittings, lights and the counted kinds
+  (the `BUILT_IN` pattern). The blind inspector can't know which cabinets
+  were designed, and on Neha's picture it listed "tambour roller shutter
+  cabinet", which is designed. Rejected: calling every unknown object an
+  extra, which would fail every picture. An added cabinet is still caught
+  by the cabinet run and the counts. A person or animal is always an
+  extra.
+- **A styled prop is allowed** if it shares a real word with
+  `STYLED_PROPS` ("potted herb plant" and "a small potted herb").
+- **Extra needs the blind inspector to be SURE of more objects than the
+  design has;** a count alone is Minor.
+- **The pendant case (the real Step 5 run):** the blind count alone makes
+  it an extra must-fix, even though the comparing inspector said the
+  light matched. Its glow doesn't add a second extra fault, but it is
+  the strong "light not in the design" sign, so the picture also needs a
+  relight.
+- **A designed light is "missing or off"** when no lit source the blind
+  inspector saw is within 2% of its item-map box. An extra light is a lit,
+  sure source near no designed fixture and no window.
+- **A Known problem the inspector can't place covers the whole picture,**
+  so it can't be patched and turn 1 makes it a redo. A patch needs an area,
+  and guessing one would patch the wrong place. Lighting Known problems
+  make the lighting wrong and are fixed by a relight, never a patch.
+- **"Covering more than 40%"** is the union of the faults' boxes on a
+  100 × 100 grid. That slightly overstates items with L-shaped pixels;
+  erring towards a redo is the safe side.
+- **Distances use the picture's real shape:** 0–1000 on each axis aren't
+  the same length, so height is scaled by the aspect.
+- **Equal faults sort by size,** so the bigger one is patched first.
+
+**Tested (49 tests):** every row of 4.1; both inspectors disagreeing;
+looks fake; layout wrong (two anchors, one of several, the only one, none
+in view, missing ≠ moved); a chimney off the hob and one only looking off
+from an angled camera; a window 20% too wide (10% passes) and one cut off
+by the edge; an extra glowing strip; a designed light off; each line of
+turns 1 and 2, including the top two of four and twice the growth; a tie;
+a failed check never winning; a rejected redo and a rejected relight
+(naming the moved window); a patch of three areas with one spoiled (two
+kept, one restored, with the right fault list); two overlapping areas kept
+or dropped together.
+
+**Not yet tried on real answers** beyond the design being built around
+Step 5's saved run. Step 7 runs it on every checked picture.
